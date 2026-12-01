@@ -699,6 +699,21 @@ async function validatePoInput(
   }
 }
 
+/**
+ * The order's number. An order placed only against sub-contractor requests (SUB-...) is a
+ * subcontractor order and is numbered SUB-26-0001; it takes the next number from the same
+ * counter as the POs, so a PO and a subcontractor order never share a number.
+ */
+async function nextOrderNo(session: ClientSession, mrLineIds: unknown[]): Promise<string> {
+  const no = await nextPoNo(session);
+  if (!mrLineIds.length) return no;
+  const lines = await MrLine.find({ _id: { $in: mrLineIds.map((id) => oid(String(id))) } })
+    .select('mrId').session(session).lean();
+  const mrs = await Mr.find({ _id: { $in: lines.map((l) => l.mrId) } }).select('no').session(session).lean();
+  const sub = mrs.length > 0 && mrs.every((m) => String(m.no ?? '').startsWith('SUB-'));
+  return sub ? no.replace(/^PO-/, 'SUB-') : no;
+}
+
 export async function createPo(
   actor: Actor,
   input: UpsertPoInput,
@@ -710,7 +725,7 @@ export async function createPo(
     const [po] = await Po.create(
       [
         {
-          no: await nextPoNo(session),
+          no: await nextOrderNo(session, input.rows.map((r) => r.mrLineId)),
           rev: 0,
           status: input.submit ? 'PENDING_APPROVAL' : 'DRAFT',
           vendorId: input.vendorId,
@@ -1570,7 +1585,7 @@ export async function awardRfq(
       const [po] = await Po.create(
         [
           {
-            no: await nextPoNo(session),
+            no: await nextOrderNo(session, vendor.rows.map((r) => r.mrLineId)),
             rev: 0,
             status: plan.submit ? 'PENDING_APPROVAL' : 'DRAFT',
             vendorId: vendor.vendorId,
