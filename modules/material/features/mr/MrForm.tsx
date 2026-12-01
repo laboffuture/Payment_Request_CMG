@@ -1134,6 +1134,14 @@ function WorkCard({
             <UnitOptions current={line.newUnit} />
           </select>
         </label>
+        <label className="field basis-[110px] grow-0">
+          B.O.Q Ref *
+          <input
+            maxLength={30}
+            value={line.boqRef}
+            onChange={(e) => onChange({ boqRef: e.target.value })}
+          />
+        </label>
         {priced ? (
         <label className="field basis-[160px] grow">
           Amount
