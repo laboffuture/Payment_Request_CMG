@@ -293,6 +293,10 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
           ),
         );
       }
+      const noBoq = adminEdit ? undefined : active.find((l) => !l.boqRef.trim());
+      if (noBoq) {
+        return toast(MSG.mrBoqRefRequiredFor(noBoq.itemId ? noBoq.name : noBoq.newItemName));
+      }
     }
     save.mutate(adminEdit ? false : isSubmit);
   };
@@ -860,7 +864,7 @@ function LineCard({
           />
         </label>
         <label className="field basis-[110px] grow-0">
-          B.O.Q Ref
+          B.O.Q Ref *
           <input
             maxLength={30}
             value={line.boqRef}

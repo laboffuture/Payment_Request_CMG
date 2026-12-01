@@ -630,6 +630,8 @@ async function validateMrInput(
   if (active.some((l) => !l.description?.trim())) {
     throw badRequest(MSG.mrDescriptionRequired);
   }
+  // So is the B.O.Q reference. An admin correction of an older MR is not held to it.
+  if (active.some((l) => !l.boqRef?.trim())) throw badRequest(MSG.mrBoqRefRequired);
   // The site engineer says where a material or tools request is to be delivered.
   if (raisesLikeSite(actor) && asksDeliverTo(input.requestType) && !input.deliverTo) {
     throw badRequest('Choose where it is to be delivered - site or store');

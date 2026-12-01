@@ -28,6 +28,8 @@ export const MSG = {
   mrQtyRequired: 'Every item needs a quantity above 0',
   mrDescriptionRequired: 'Every item needs a description — say what you need',
   mrDescriptionRequiredFor: (item: string) => `${item}: add a description`,
+  mrBoqRefRequired: 'Every item needs its B.O.Q Ref',
+  mrBoqRefRequiredFor: (item: string) => `${item}: add the B.O.Q Ref`,
   mrItemAlreadyAdded: 'That item is already on this MR',
   mrItemNameAndCategory: 'Item name and category are required',
   mrEditNotAllowed: 'This MR can no longer be edited',
