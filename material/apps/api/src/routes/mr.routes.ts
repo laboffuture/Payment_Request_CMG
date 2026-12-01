@@ -115,8 +115,9 @@ mrRouter.post(
 mrRouter.put(
   '/mrs/:id',
   requireAuth,
-  // ADMIN: correcting a submitted MR before QS verifies it (the service holds the rule).
-  authorize('SITE', 'PM', 'ADMIN'),
+  // ADMIN: correcting a submitted MR before QS verifies it; QS: correcting one at any stage
+  // (the service holds the rule).
+  authorize('SITE', 'PM', 'ADMIN', 'QS'),
   validateBody(upsertMrInput),
   wrap(async (req, res) => {
     res.json(await updateMr(actorOf(req), req.params.id!, req.body));

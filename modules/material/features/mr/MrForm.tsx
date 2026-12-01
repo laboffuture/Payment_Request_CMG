@@ -106,7 +106,8 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
   const byPm = me.role === 'PM';
   // The material administrator correcting a submitted MR before QS verifies it: saved in
   // place, never submitted - the MR stays where it is in the flow.
-  const adminEdit = me.role === 'ADMIN' && !!existing && existing.status !== 'DRAFT';
+  // QS may do the same at any stage.
+  const adminEdit = (me.role === 'ADMIN' || me.role === 'QS') && !!existing && existing.status !== 'DRAFT';
 
   // What the request is for - chosen first; the process is the same for each.
   const [requestType, setRequestType] = useState<RequestType | ''>(existing?.requestType ?? '');

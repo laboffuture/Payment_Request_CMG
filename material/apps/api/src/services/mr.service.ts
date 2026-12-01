@@ -275,8 +275,22 @@ const canEdit = (actor: Actor, mr: Record<string, any>): boolean =>
  * The MR stays where it is in the flow; the change is on its history.
  */
 const ADMIN_EDITABLE = ['PM_PENDING', 'QS_PENDING', 'SENT_BACK'];
+/** QS may correct any submitted MR, at any stage, the same way - saved in place. */
 const canAdminEdit = (actor: Actor, mr: Record<string, any>): boolean =>
-  actor.role === 'ADMIN' && ADMIN_EDITABLE.includes(mr.status);
+  (actor.role === 'ADMIN' && ADMIN_EDITABLE.includes(mr.status)) ||
+  (actor.role === 'QS' && mr.status !== 'DRAFT');
+
+/** What is already ordered, on an enquiry or issued against each line - a correction cannot undo it. */
+type LineTies = Map<string, { held: number; issued: number }>;
+async function lineTiesOf(mrId: unknown): Promise<LineTies> {
+  const world = await loadWorld({ includeClosed: true });
+  const ties: LineTies = new Map();
+  for (const line of world.mrLines.filter((l) => String(l.mrId) === String(mrId))) {
+    const c = lineCalc(world, line);
+    ties.set(String(line.id), { held: num(c.poAlloc + c.rfqOpen), issued: num(c.issuedGross) });
+  }
+  return ties;
+}
 
 /**
  * The material administrator raises an MR the way a site engineer does: picked from the item
@@ -700,8 +714,13 @@ async function writeLines(
   isNew: boolean,
   /** the material administrator correcting a submitted MR: lines QS removed stay on record */
   adminEdit = false,
+  /** QS correcting an MR it has already verified: what each line already has against it */
+  ties: LineTies | null = null,
 ): Promise<string[]> {
   const keep: Types.ObjectId[] = [];
+  // Once verified, the approved split follows the quantity: more goes to be bought,
+  // less comes off what is still to buy, then off what the store is still to send.
+  const splitFollows = !!ties && (mr.status === 'APPROVED' || mr.status === 'PROC_REVIEW');
 
   for (const [index, line] of input.lines.entries()) {
     const isNewItem = !line.itemId;
@@ -711,7 +730,7 @@ async function writeLines(
     // Sub-contract work is typed in line by line (heading, description, quantity, rate, per):
     // it is not in the item master, so each line arrives as a new item for QS to clear.
     // The administrator correcting someone else's MR is not held to it.
-    const masterOnly = actor.role === 'SITE' || actor.role === 'PM' || (actor.role === 'ADMIN' && !adminEdit);
+    const masterOnly = actor.role === 'SITE' || actor.role === 'PM' || (actor.role === 'ADMIN' && !adminEdit) || !!ties;
     if (isNewItem && masterOnly && input.requestType !== 'SUB_CONTRACTOR') {
       const already = line.id
         ? await MrLine.exists({ _id: line.id, mrId: mr._id, itemId: null }).session(session)
@@ -755,7 +774,23 @@ async function writeLines(
         if (adminEdit && !existing.requestedDescription && (existing.description ?? '') !== payload.description) {
           existing.requestedDescription = existing.description ?? '';
         }
+        const wasQty = num(existing.qty);
         Object.assign(existing, payload, asRequested);
+        if (splitFollows && payload.qty !== wasQty) {
+          const tie = ties!.get(String(existing._id)) ?? { held: 0, issued: 0 };
+          let store = num(existing.storeQty ?? 0);
+          let po = num(existing.poQty ?? 0);
+          if (payload.qty > wasQty) po = num(po + payload.qty - wasQty);
+          let over = num(store + po - payload.qty);
+          if (over > 0) {
+            const offPo = Math.min(over, Math.max(0, num(po - tie.held)));
+            po = num(po - offPo);
+            over = num(over - offPo);
+            store = num(store - Math.min(over, Math.max(0, num(store - tie.issued))));
+          }
+          existing.storeQty = store;
+          existing.poQty = po;
+        }
         await existing.save({ session });
         keep.push(existing._id);
         continue;
@@ -770,6 +805,8 @@ async function writeLines(
           // A brand-new item waits for QS to clear it.
           newStatus: isNewItem ? 'PENDING' : 'NONE',
           lineStatus: 'ACTIVE',
+          // A line QS adds to a verified MR is approved as it is added: to be bought.
+          ...(splitFollows ? { storeQty: 0, poQty: num(line.qty) } : {}),
         },
       ],
       { session, ordered: true },
@@ -783,7 +820,7 @@ async function writeLines(
   );
 
   if (adminEdit) {
-    await writeAudit(session, 'MR', mr._id, 'Edited by the material admin', actor.id, `${input.lines.length} item(s)`);
+    await writeAudit(session, 'MR', mr._id, actor.role === 'QS' ? 'Edited by QS' : 'Edited by the material admin', actor.id, `${input.lines.length} item(s)`);
     return [];
   }
 
@@ -854,6 +891,33 @@ export async function updateMr(
     const wasSentBack = mr.status === 'SENT_BACK';
     const before = { status: mr.status, no: mr.no };
 
+    // QS correcting an MR already verified: what is ordered, on an enquiry or issued stays.
+    const ties = adminEdit && !ADMIN_EDITABLE.includes(mr.status) ? await lineTiesOf(mr._id) : null;
+    if (ties) {
+      const lookups = await buildLookups();
+      const rows = new Map(input.lines.filter((l) => l.id).map((l) => [String(l.id), l]));
+      const current = await MrLine.find({ mrId: mr._id, lineStatus: { $ne: 'REJECTED' } }).session(session);
+      let tied = false;
+      for (const line of current) {
+        const tie = ties.get(String(line._id));
+        const floor = tie ? num(tie.held + tie.issued) : 0;
+        if (floor <= 0) continue;
+        tied = true;
+        const name = lineName(line.toObject(), lookups);
+        const row = rows.get(String(line._id));
+        if (!row) throw conflict(`${name} is already ordered or issued - it cannot be removed from the MR`);
+        if (String(row.itemId ?? '') !== String(line.itemId ?? '')) {
+          throw conflict(`${name} is already ordered or issued - the item cannot be changed`);
+        }
+        if (num(row.qty) < floor) {
+          throw conflict(`${name}: ${floor} is already ordered or issued - the quantity cannot go below that`);
+        }
+      }
+      if (tied && String(mr.projectId) !== String(input.projectId)) {
+        throw conflict('Part of this MR is already ordered or issued - its project cannot be changed');
+      }
+    }
+
     mr.projectId = oid(input.projectId) as never;
     mr.requiredDate = input.requiredDate;
     mr.remarks = input.remarks;
@@ -892,6 +956,7 @@ export async function updateMr(
       session,
       false,
       adminEdit,
+      ties,
     );
 
     await bumpSyncStamp(session);
