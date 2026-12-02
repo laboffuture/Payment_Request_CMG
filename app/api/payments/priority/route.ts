@@ -13,7 +13,7 @@ import{bad,oops}from"../../../../lib/workforce-api";
 
    Who: a Department Head, on the requests in his own scope (the same scope the list is
    held to), or an Administrator. When: once the request is past management approval and
-   until it is closed. What: Critical, High, Medium, or empty to take it off again. */
+   until it is closed. What: Critical, High, Medium, Delivered, or empty to take it off again. */
 export async function PATCH(req:Request){
   try{
     const{actor,response}=await requireAuth(req,"read");
@@ -22,7 +22,7 @@ export async function PATCH(req:Request){
     if(!Number.isFinite(Number(id)))return bad("id is required");
     const next=String(priority||"");
     if(next&&!(DEPT_PRIORITIES as readonly string[]).includes(next))
-      return bad("Priority is Critical, High or Medium.",422);
+      return bad("Priority is Critical, High, Medium or Delivered.",422);
     const roles=actor?.roles||[];
     if(!roles.some(r=>DEPT_PRIORITY_ROLES.includes(r)))
       return bad("Only the department head sets the priority of a request.",403);

@@ -78,10 +78,10 @@ export const isFinished=(status:string)=>
   ["Payment Released","Expenses Booked","Reconciliation","Audit Closed","Rejected"].includes(status);
 
 /* The priority a department head may give a request. Optional, and no part of the flow:
-   it is a label accounts, audit and finance can read, and it moves nothing. It can be given
-   from the moment a request is past management approval (or was never subject to it) until
-   the request is closed - released or rejected. */
-export const DEPT_PRIORITIES=["Critical","High","Medium"] as const;
+   it is a label accounts, audit and finance can read, and it moves nothing. "Delivered" tells
+   them the goods or work have reached site. It can be given from the moment a request is past
+   management approval (or was never subject to it) until the request is closed - released or rejected. */
+export const DEPT_PRIORITIES=["Critical","High","Medium","Delivered"] as const;
 export const DEPT_PRIORITY_ROLES=["Department Head","Administrator"];
 const PRIORITY_CLOSED=["Management Approval","Rejected","Payment Released","Expenses Booked","Reconciliation","Audit Closed"];
 export const priorityOpen=(status:string)=>!PRIORITY_CLOSED.includes(status);

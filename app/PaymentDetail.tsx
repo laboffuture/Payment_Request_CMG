@@ -46,7 +46,7 @@ const stamp=(v:string)=>v?new Date(v).toLocaleDateString("en-GB",{day:"2-digit",
    choosing one - or none - changes no status and moves the request nowhere. The head (or an
    administrator) can set it once management has approved the request and until it is
    closed; everybody else who opens the request sees what was chosen, if anything was. */
-const priorityTone=(v?:string)=>v==="Critical"?"critical":v==="High"?"high":v==="Medium"?"medium":"";
+const priorityTone=(v?:string)=>v==="Critical"?"critical":v==="High"?"high":v==="Medium"?"medium":v==="Delivered"?"delivered":"";
 function DeptPriority({p,role,onSaved}:{p:Payment;role:string;onSaved?:(saved:Partial<Payment>&{id:number})=>void}){
   const[saving,setSaving]=useState(false);
   const[error,setError]=useState("");
