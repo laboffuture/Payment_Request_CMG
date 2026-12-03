@@ -28,6 +28,7 @@ import {
   vendorQuoteInput,
 } from '@cm/shared';
 import { sendCsv, wrap } from '../lib/http.js';
+import { buildXlsx, xlsxFilename } from '../lib/xlsx.js';
 import { badRequest } from '../lib/errors.js';
 import { validateBody } from '../middleware/validate.js';
 import { actorOf, authorize, requireAuth } from '../middleware/auth.js';
@@ -129,9 +130,10 @@ procurementRouter.get(
  * The same list as a spreadsheet - every MR material QS approved for purchase, with its
  * status, quantities and POs. The screen's filters ride along (project, category, required
  * dates, status, search), so it downloads what is on screen; with none set, it is everything.
+ * As .csv or as an Excel .xlsx file - the same rows and columns either way.
  */
 procurementRouter.get(
-  '/pool/status.csv',
+  '/pool/status.:format(csv|xlsx)',
   requireAuth,
   authorize('PROC', 'PROC_MGR', 'QS', 'MGMT', 'ADMIN'),
   wrap(async (req, res) => {
@@ -192,6 +194,12 @@ procurementRouter.get(
       'PO status': r.pos.map((p) => chipFor(PO_ST, p.status).label).join(', '),
       'Procurement remark': r.procRemark,
     }));
+    if (req.params.format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${xlsxFilename('consolidate-mrs')}"`);
+      res.send(buildXlsx('Consolidate MRs', [...columns], out));
+      return;
+    }
     sendCsv(res, csvFilename('consolidate-mrs'), buildCsv([...columns], out));
   }),
 );

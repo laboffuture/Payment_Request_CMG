@@ -485,21 +485,24 @@ export default function PoolPage() {
                 </button>
               ) : null}
             </span>
-            <Btn
-              title="Every MR material approved for purchase, with its status, quantities and POs — narrowed by the filters set here"
-              onClick={() => {
-                const q = new URLSearchParams(params);
-                if (from) q.set('from', from);
-                if (to) q.set('to', to);
-                if (apFrom) q.set('approvedFrom', apFrom);
-                if (apTo) q.set('approvedTo', apTo);
-                if (view === 'STATUS' && statusFilter) q.set('status', statusFilter);
-                if (search.trim()) q.set('q', search.trim());
-                downloadFile(`/pool/status.csv?${q}`);
-              }}
-            >
-              <Download size={14} aria-hidden /> Excel (CSV)
-            </Btn>
+            {(['csv', 'xlsx'] as const).map((format) => (
+              <Btn
+                key={format}
+                title="Every MR material approved for purchase, with its status, quantities and POs — narrowed by the filters set here"
+                onClick={() => {
+                  const q = new URLSearchParams(params);
+                  if (from) q.set('from', from);
+                  if (to) q.set('to', to);
+                  if (apFrom) q.set('approvedFrom', apFrom);
+                  if (apTo) q.set('approvedTo', apTo);
+                  if (view === 'STATUS' && statusFilter) q.set('status', statusFilter);
+                  if (search.trim()) q.set('q', search.trim());
+                  downloadFile(`/pool/status.${format}?${q}`);
+                }}
+              >
+                <Download size={14} aria-hidden /> {format === 'csv' ? 'Excel (CSV)' : 'Excel (.xlsx)'}
+              </Btn>
+            ))}
             {view === 'ORDER' ? (
               <>
                 <Btn
