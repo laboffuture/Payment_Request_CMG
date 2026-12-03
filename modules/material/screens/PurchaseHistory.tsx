@@ -142,7 +142,8 @@ export default function PurchaseHistory() {
         subtitle="Every item bought on an approved PO - vendor, rate, amount, PO number and date. Download the whole list, or one item from its heading."
       />
 
-      <div className="flex flex-wrap gap-2 items-center mb-3 noprint">
+      {/* The filters and downloads stay in view while the list scrolls. */}
+      <div className="mm-sticky-bar flex flex-wrap gap-2 items-center mb-3 noprint">
         <input
           aria-label="Search"
           placeholder="Search item, vendor, PO no. or project"
