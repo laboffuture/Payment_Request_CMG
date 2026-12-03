@@ -181,8 +181,9 @@ export async function listPos(
   ]);
 
   const ids = pos.map((p) => p._id);
-  const [allocs, grnLines, rfqs] = await Promise.all([
+  const [allocs, lines, grnLines, rfqs] = await Promise.all([
     PoAlloc.find({ poId: { $in: ids } }).lean(),
+    PoLine.find({ poId: { $in: ids } }).select('poId itemId').lean(),
     GrnLine.find({}).lean(),
     Rfq.find({ _id: { $in: pos.map((p) => p.rfqId).filter(Boolean) } })
       .select('no')
@@ -193,6 +194,16 @@ export async function listPos(
   for (const line of grnLines) {
     const key = String(line.poAllocId);
     receivedByAlloc.set(key, num((receivedByAlloc.get(key) ?? 0) + num(line.qtyReceived)));
+  }
+
+  // The item categories on each PO, for the list's Category filter.
+  const categoriesOf = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const category = l.itemId ? lookups.item(l.itemId)?.category : '';
+    if (!category) continue;
+    const key = String(l.poId);
+    if (!categoriesOf.has(key)) categoriesOf.set(key, new Set());
+    categoriesOf.get(key)!.add(category);
   }
 
   let rows = await Promise.all(
@@ -206,7 +217,7 @@ export async function listPos(
         ),
       );
 
-      return toPoDto(po, lookups, {
+      const dto = await toPoDto(po, lookups, {
         projectCodes: [
           ...new Set(mine.map((a) => lookups.projectCode(a.projectId))),
         ],
@@ -215,6 +226,7 @@ export async function listPos(
           ? (rfqs.find((r) => String(r._id) === String(po.rfqId))?.no ?? null)
           : null,
       });
+      return { ...dto, categories: [...(categoriesOf.get(String(po._id)) ?? [])].sort() };
     }),
   );
 

@@ -400,6 +400,8 @@ export interface PoDto extends Doc {
   lastCommentRole: string;
   vendorAckAt: string | null;
   projectCodes: string[];
+  /** the item categories on its lines - sent on the PO list only, for its Category filter */
+  categories?: string[];
   /** how many files are attached to the PO */
   fileCount: number;
   /** extra charges procurement added (transport, cutting, round-off…), in the PO's currency */

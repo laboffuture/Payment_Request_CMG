@@ -9,12 +9,24 @@ import { Btn, PageHeader, Tabs } from '@mm/components/ui';
 import { PoTable } from '@mm/features/po/PoTable';
 import { useSession } from '@mm/lib/session';
 
+/** The month a PO was raised in, India time, as on the printed PO: "2026-12". */
+const poMonth = (createdAt: string): string =>
+  new Date(Date.parse(createdAt) + 330 * 60000).toISOString().slice(0, 7);
+
+/** "2026-12" -> "Dec 2026". */
+const monthLabel = (m: string): string =>
+  new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 /** Prototype: VIEWS.pos — the register with its status tabs. */
 export default function PosPage() {
   const { me } = useSession();
   const router = useRouter();
   const [status, setStatus] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [site, setSite] = useState('');
+  const [category, setCategory] = useState('');
+  const [month, setMonth] = useState('');
+  const [vendorId, setVendorId] = useState('');
 
   const list = useQuery({
     queryKey: ['pos', status],
@@ -24,10 +36,42 @@ export default function PosPage() {
   // Every word typed must appear somewhere on the PO: its number, vendor, projects,
   // enquiry, who raised it, the total or the status.
   const all = list.data?.rows;
+
+  // The choices in each filter: what the POs loaded carry, plus the one picked, so a
+  // choice stays put when a status tab has none of it.
+  const options = useMemo(() => {
+    const sites = new Set<string>();
+    const categories = new Set<string>();
+    const months = new Set<string>();
+    const vendors = new Map<string, string>();
+    for (const p of all ?? []) {
+      p.projectCodes.forEach((c) => c && c !== '—' && sites.add(c));
+      (p.categories ?? []).forEach((c) => categories.add(c));
+      months.add(poMonth(p.createdAt));
+      vendors.set(p.vendorId, p.vendorName);
+    }
+    if (site) sites.add(site);
+    if (category) categories.add(category);
+    if (month) months.add(month);
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    return {
+      sites: [...sites].sort(byName),
+      categories: [...categories].sort(byName),
+      months: [...months].sort().reverse(),
+      vendors: [...vendors].sort((a, b) => byName(a[1], b[1])),
+    };
+  }, [all, site, category, month]);
+
+  const filtered = Boolean(site || category || month || vendorId);
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!all || !words.length) return all ?? [];
+    if (!all) return [];
     return all.filter((p) => {
+      if (site && !p.projectCodes.includes(site)) return false;
+      if (category && !(p.categories ?? []).includes(category)) return false;
+      if (month && poMonth(p.createdAt) !== month) return false;
+      if (vendorId && p.vendorId !== vendorId) return false;
+      if (!words.length) return true;
       const text = [
         p.no,
         p.displayNo,
@@ -45,7 +89,7 @@ export default function PosPage() {
         .toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [all, search]);
+  }, [all, search, site, category, month, vendorId]);
 
   const tabs = PO_LIST_TABS.map((value) => ({
     value: value as string,
@@ -57,7 +101,7 @@ export default function PosPage() {
       <PageHeader
         title="Purchase orders"
         subtitle={
-          search.trim() && all
+          (search.trim() || filtered) && all
             ? `${rows.length} of ${all.length} match`
             : 'One PO can carry lines for several projects and MRs.'
         }
@@ -80,6 +124,62 @@ export default function PosPage() {
         }
       />
       <Tabs tabs={tabs} active={status} onChange={setStatus} />
+      <div className="flex flex-wrap gap-2 items-center mb-3 noprint" role="group" aria-label="Filter purchase orders">
+        <select aria-label="Site" className="max-w-[200px]" value={site} onChange={(e) => setSite(e.target.value)}>
+          <option value="">All sites</option>
+          {options.sites.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Category"
+          className="max-w-[220px]"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="">All categories</option>
+          {options.categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Month" className="max-w-[160px]" value={month} onChange={(e) => setMonth(e.target.value)}>
+          <option value="">All months</option>
+          {options.months.map((m) => (
+            <option key={m} value={m}>
+              {monthLabel(m)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Vendor"
+          className="max-w-[240px]"
+          value={vendorId}
+          onChange={(e) => setVendorId(e.target.value)}
+        >
+          <option value="">All vendors</option>
+          {options.vendors.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {filtered ? (
+          <Btn
+            onClick={() => {
+              setSite('');
+              setCategory('');
+              setMonth('');
+              setVendorId('');
+            }}
+          >
+            Clear filters
+          </Btn>
+        ) : null}
+      </div>
       {list.isLoading ? (
         <div className="text-mut">Loading…</div>
       ) : (
