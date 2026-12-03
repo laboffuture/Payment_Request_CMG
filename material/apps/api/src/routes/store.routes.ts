@@ -25,13 +25,18 @@ import {
   createIssue,
   getIssue,
   grnFileLinks,
+  ISSUED_REPORT_COLUMNS,
+  TO_ISSUE_REPORT_COLUMNS,
   issuableMrs,
+  issuedReportRows,
   issueFileLinks,
   listGrns,
   listIssues,
   openPos,
   postGrn,
+  toIssueReportRows,
 } from '../services/store.service.js';
+import { buildXlsx, xlsxFilename } from '../lib/xlsx.js';
 import { report, reportCsvRows } from '../services/reports.service.js';
 import { pettyApprove, pettyReject, pettySendBack, postPettyGrn } from '../services/petty.service.js';
 
@@ -160,6 +165,34 @@ storeRouter.get(
   requireAuth,
   authorize('STORE', 'ADMIN'),
   wrap(async (_req, res) => res.json(await issuableMrs())),
+);
+
+/**
+ * The Issue to site page's downloads, as CSV or .xlsx: Material issued (every issue
+ * note line, by the day it was issued - from / to, India days) or To issue (the list
+ * the page shows). Before '/issues/:id', which would otherwise take the name as an id.
+ */
+storeRouter.get(
+  '/issues/report.:format(csv|xlsx)',
+  requireAuth,
+  authorize('STORE', 'ADMIN'),
+  wrap(async (req, res) => {
+    const text = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string).trim() : '');
+    const day = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text(k)) ? text(k) : '');
+    const pending = text('kind') === 'to-issue';
+    const from = day('from');
+    const to = day('to');
+    const columns: string[] = pending ? [...TO_ISSUE_REPORT_COLUMNS] : [...ISSUED_REPORT_COLUMNS];
+    const rows = pending ? await toIssueReportRows() : await issuedReportRows(from, to);
+    const base = pending ? 'to-issue' : 'material-issued';
+    if (req.params.format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${xlsxFilename(base)}"`);
+      res.send(buildXlsx(pending ? 'To issue' : 'Material issued', columns, rows));
+      return;
+    }
+    sendCsv(res, csvFilename(base), buildCsv(columns, rows));
+  }),
 );
 
 storeRouter.get(

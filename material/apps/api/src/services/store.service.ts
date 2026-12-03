@@ -756,6 +756,100 @@ export async function listIssues(actor: Actor): Promise<IssueDto[]> {
   }));
 }
 
+/** A day as India sees it, YYYY-MM-DD. */
+const istDay = (d: Date): string => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+
+/**
+ * The Material issued report: one row per line of every issue note, newest note first,
+ * issued between `from` and `to` (India days, either may be empty).
+ */
+export async function issuedReportRows(from: string, to: string): Promise<Record<string, unknown>[]> {
+  const [issues, lookups] = await Promise.all([
+    Issue.find({}).sort({ createdAt: -1 }).lean(),
+    buildLookups(),
+  ]);
+  const shown = issues.filter((i) => {
+    const day = istDay(i.createdAt);
+    return (!from || day >= from) && (!to || day <= to);
+  });
+  const ids = shown.map((i) => i._id);
+  const [lines, mrs] = await Promise.all([
+    IssueLine.find({ issueId: { $in: ids } }).sort({ _id: 1 }).lean(),
+    Mr.find({ _id: { $in: shown.map((i) => i.mrId) } }).select('no').lean(),
+  ]);
+  const mrLines = await MrLine.find({ _id: { $in: lines.map((l) => l.mrLineId) } })
+    .select('itemId newItemName newUnit unit description measurement')
+    .lean();
+  const mrNo = new Map(mrs.map((m) => [String(m._id), m.no]));
+  const mrLineOf = new Map(mrLines.map((l) => [String(l._id), l]));
+  const linesOf = new Map<string, typeof lines>();
+  for (const l of lines) {
+    const k = String(l.issueId);
+    if (!linesOf.has(k)) linesOf.set(k, []);
+    linesOf.get(k)!.push(l);
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  for (const issue of shown) {
+    for (const line of linesOf.get(String(issue._id)) ?? []) {
+      const mrLine = mrLineOf.get(String(line.mrLineId));
+      const itemId = line.itemId ?? mrLine?.itemId;
+      const item = itemId ? lookups.item(itemId) : null;
+      const accepted = issue.status === 'ACCEPTED';
+      rows.push({
+        'MIN no.': issue.no,
+        'Issued on': istDay(issue.createdAt),
+        'MR no.': mrNo.get(String(issue.mrId)) ?? '',
+        'Project code': lookups.projectCode(issue.projectId),
+        Project: lookups.projectTitle(issue.projectId),
+        'Item code': item?.code ?? '',
+        Item: item?.name ?? mrLine?.newItemName ?? '',
+        Category: item?.category ?? '',
+        Description: [mrLine?.description, mrLine?.measurement].filter(Boolean).join(' - '),
+        Unit: mrLine ? lineUnit(mrLine, item) : (item?.unit ?? ''),
+        'Qty issued': num(line.qtyIssued),
+        'Qty accepted': accepted ? num(line.qtyAccepted) : '',
+        Status: accepted ? 'Accepted at site' : 'Waiting for site',
+        Vehicle: issue.vehicle ?? '',
+        'Issued by': issue.createdBy ? lookups.userName(issue.createdBy) : '',
+        'Accepted by': issue.acceptedBy ? lookups.userName(issue.acceptedBy) : '',
+        'Accepted on': issue.acceptedAt ? istDay(issue.acceptedAt) : '',
+        Remark: issue.remark ?? '',
+      });
+    }
+  }
+  return rows;
+}
+
+export const ISSUED_REPORT_COLUMNS = [
+  'MIN no.', 'Issued on', 'MR no.', 'Project code', 'Project', 'Item code', 'Item', 'Category',
+  'Description', 'Unit', 'Qty issued', 'Qty accepted', 'Status', 'Vehicle', 'Issued by',
+  'Accepted by', 'Accepted on', 'Remark',
+] as const;
+
+/** The To issue report: what the page lists, one row per MR line. */
+export async function toIssueReportRows(): Promise<Record<string, unknown>[]> {
+  const [mrs, lookups] = await Promise.all([issuableMrs(), buildLookups()]);
+  return mrs.flatMap((mr) =>
+    mr.lines.map((l) => ({
+      'MR no.': mr.mrNo,
+      'Project code': mr.projectCode,
+      // the name the page shows starts with the code, which has its own column
+      Project: mr.projectName.replace(`${mr.projectCode} · `, ''),
+      'Required by': mr.requiredDate,
+      'Item code': l.itemId ? (lookups.item(l.itemId)?.code ?? '') : '',
+      Item: l.itemName,
+      Unit: l.unit,
+      'To issue': l.issuable,
+      'On hand': l.onHand,
+    })),
+  );
+}
+
+export const TO_ISSUE_REPORT_COLUMNS = [
+  'MR no.', 'Project code', 'Project', 'Required by', 'Item code', 'Item', 'Unit', 'To issue', 'On hand',
+] as const;
+
 export async function getIssue(actor: Actor, id: string): Promise<IssueDetailDto> {
   const issue = await Issue.findById(id).lean();
   if (!issue) throw notFound();

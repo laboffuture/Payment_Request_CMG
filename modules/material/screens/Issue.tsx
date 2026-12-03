@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Download } from 'lucide-react';
 import { MSG, type IssuableMrDto } from '@cm/shared';
-import { get, newIdempotencyKey, post } from '@mm/lib/api';
+import { downloadFile, get, newIdempotencyKey, post } from '@mm/lib/api';
 import { Btn, Card, EmptyState, PageHeader, Stack } from '@mm/components/ui';
 import { useToast } from '@mm/components/Toast';
 import { useAction } from '@mm/lib/hooks';
@@ -19,6 +20,17 @@ export default function IssuePage() {
   const toast = useToast();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [vehicles, setVehicles] = useState<Record<string, string>>({});
+  // The report to download: what was issued (by issue date), or the list below.
+  const [kind, setKind] = useState<'issued' | 'to-issue'>('issued');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const download = (format: 'csv' | 'xlsx') => {
+    const q = new URLSearchParams({ kind });
+    if (kind === 'issued' && from) q.set('from', from);
+    if (kind === 'issued' && to) q.set('to', to);
+    downloadFile(`/issues/report.${format}?${q}`);
+  };
 
   const list = useQuery({
     queryKey: ['issues', 'pending'],
@@ -74,6 +86,57 @@ export default function IssuePage() {
       <PageHeader
         title="Issue to site"
         subtitle="Only QS-approved store quantity, plus PO quantity received at the store, can be issued — never more than stock on hand."
+        actions={
+          <>
+            <select
+              aria-label="Report"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as 'issued' | 'to-issue')}
+            >
+              <option value="issued">Report: material issued</option>
+              <option value="to-issue">Report: to issue (this list)</option>
+            </select>
+            {kind === 'issued' ? (
+              <span className="mm-range" role="group" aria-label="Issued date range">
+                <span>Issued</span>
+                <input
+                  type="date"
+                  aria-label="Issued from"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+                <i>to</i>
+                <input
+                  type="date"
+                  aria-label="Issued to"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+                {from || to ? (
+                  <button
+                    type="button"
+                    aria-label="Clear the issued date range"
+                    title="Clear the issued date range"
+                    onClick={() => {
+                      setFrom('');
+                      setTo('');
+                    }}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </span>
+            ) : null}
+            <Btn title="Download the report as a CSV file" onClick={() => download('csv')}>
+              <Download size={14} aria-hidden /> Excel (CSV)
+            </Btn>
+            <Btn title="Download the report as an Excel file" onClick={() => download('xlsx')}>
+              <Download size={14} aria-hidden /> Excel (.xlsx)
+            </Btn>
+          </>
+        }
       />
 
       {list.isLoading ? <div className="text-mut">Loading…</div> : null}
