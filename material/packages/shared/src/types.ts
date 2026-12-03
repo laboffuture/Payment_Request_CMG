@@ -616,6 +616,8 @@ export interface PoolRowDto {
   projectId: string;
   projectCode: string;
   requiredDate: string;
+  /** the day (India time, YYYY-MM-DD) QS approved the MR; '' if not known */
+  approvedDate: string;
   overdue: boolean;
   itemId: string;
   itemCode: string;
@@ -658,6 +660,8 @@ export interface MaterialStatusRowDto {
   projectId: string;
   projectCode: string;
   requiredDate: string;
+  /** the day (India time, YYYY-MM-DD) QS approved the MR; '' if not known */
+  approvedDate: string;
   itemCode: string;
   itemName: string;
   mrDescription: string;

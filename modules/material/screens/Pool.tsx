@@ -62,6 +62,9 @@ export default function PoolPage() {
   // Required-by date range. Either end can be left open.
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  // The day QS approved the MR, as a second range. Either end can be left open.
+  const [apFrom, setApFrom] = useState('');
+  const [apTo, setApTo] = useState('');
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [rfqOpen, setRfqOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -89,11 +92,13 @@ export default function PoolPage() {
   // Every word typed must appear somewhere on the line: "cpvc 0003" finds CPVC items on MR ...0003.
   const shown = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    const filtered = !words.length && !from && !to ? rows : rows.filter((r) => {
+    const filtered = !words.length && !from && !to && !apFrom && !apTo ? rows : rows.filter((r) => {
       // Dates are YYYY-MM-DD, so they compare as text. A line with no date falls outside any range.
       const due = (r.requiredDate || '').slice(0, 10);
       if (from && (!due || due < from)) return false;
       if (to && (!due || due > to)) return false;
+      if (apFrom && (!r.approvedDate || r.approvedDate < apFrom)) return false;
+      if (apTo && (!r.approvedDate || r.approvedDate > apTo)) return false;
       if (!words.length) return true;
       const text = [r.mrNo, r.projectCode, r.itemName, r.itemCode, r.category, r.mrDescription]
         .join(' ')
@@ -111,7 +116,7 @@ export default function PoolPage() {
       .map((r, i) => ({ r, i }))
       .sort((a, b) => order.get(productKey(a.r))! - order.get(productKey(b.r))! || a.i - b.i)
       .map(({ r }) => r);
-  }, [rows, search, from, to]);
+  }, [rows, search, from, to, apFrom, apTo]);
 
   // The same search and date range, applied to the status view.
   const statusInRange = useMemo(() => {
@@ -120,6 +125,8 @@ export default function PoolPage() {
       const due = (r.requiredDate || '').slice(0, 10);
       if (from && (!due || due < from)) return false;
       if (to && (!due || due > to)) return false;
+      if (apFrom && (!r.approvedDate || r.approvedDate < apFrom)) return false;
+      if (apTo && (!r.approvedDate || r.approvedDate > apTo)) return false;
       if (!words.length) return true;
       const text = [
         r.mrNo,
@@ -135,7 +142,7 @@ export default function PoolPage() {
         .toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [statusRows, search, from, to]);
+  }, [statusRows, search, from, to, apFrom, apTo]);
   const statusCounts = useMemo(() => {
     const counts = new Map<MaterialStatus, number>();
     for (const r of statusInRange) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
@@ -447,12 +454,45 @@ export default function PoolPage() {
                 </button>
               ) : null}
             </span>
+            <span className="mm-range" role="group" aria-label="MR approved date range">
+              <span>MR Approved</span>
+              <input
+                type="date"
+                aria-label="MR approved from"
+                value={apFrom}
+                max={apTo || undefined}
+                onChange={(e) => setApFrom(e.target.value)}
+              />
+              <i>to</i>
+              <input
+                type="date"
+                aria-label="MR approved to"
+                value={apTo}
+                min={apFrom || undefined}
+                onChange={(e) => setApTo(e.target.value)}
+              />
+              {apFrom || apTo ? (
+                <button
+                  type="button"
+                  aria-label="Clear the MR approved range"
+                  title="Clear the MR approved range"
+                  onClick={() => {
+                    setApFrom('');
+                    setApTo('');
+                  }}
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
             <Btn
               title="Every MR material approved for purchase, with its status, quantities and POs — narrowed by the filters set here"
               onClick={() => {
                 const q = new URLSearchParams(params);
                 if (from) q.set('from', from);
                 if (to) q.set('to', to);
+                if (apFrom) q.set('approvedFrom', apFrom);
+                if (apTo) q.set('approvedTo', apTo);
                 if (view === 'STATUS' && statusFilter) q.set('status', statusFilter);
                 if (search.trim()) q.set('q', search.trim());
                 downloadFile(`/pool/status.csv?${q}`);

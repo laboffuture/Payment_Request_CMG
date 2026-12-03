@@ -138,12 +138,16 @@ procurementRouter.get(
     const text = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : '');
     const from = text('from');
     const to = text('to');
+    const approvedFrom = text('approvedFrom');
+    const approvedTo = text('approvedTo');
     const status = text('status');
     const words = text('q').toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (await listMaterialStatus(poolQuery.parse(req.query))).filter((r) => {
       const due = (r.requiredDate || '').slice(0, 10);
       if (from && (!due || due < from)) return false;
       if (to && (!due || due > to)) return false;
+      if (approvedFrom && (!r.approvedDate || r.approvedDate < approvedFrom)) return false;
+      if (approvedTo && (!r.approvedDate || r.approvedDate > approvedTo)) return false;
       if (status && r.status !== status) return false;
       if (!words.length) return true;
       const hay = [r.mrNo, r.projectCode, r.itemName, r.itemCode, r.category, r.mrDescription,
@@ -154,6 +158,7 @@ procurementRouter.get(
       'MR no.',
       'Project',
       'Required by',
+      'MR approved on',
       'Item code',
       'Material',
       'Site engineer asked for',
@@ -172,6 +177,7 @@ procurementRouter.get(
       'MR no.': r.mrNo,
       Project: r.projectCode,
       'Required by': r.requiredDate,
+      'MR approved on': r.approvedDate,
       'Item code': r.itemCode,
       Material: r.itemName,
       'Site engineer asked for': r.mrDescription,

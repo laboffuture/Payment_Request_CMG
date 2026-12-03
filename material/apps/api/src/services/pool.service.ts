@@ -77,6 +77,13 @@ async function storeQueryFiles(files: Express.Multer.File[]) {
   return { stored, undo };
 }
 
+/* The day an MR was approved, in India time: when QS approved it, or - for the few that went
+   straight on from the Project Manager without QS - when the PM did. */
+const approvedDay = (mr: { qsAt?: Date | null; pmAt?: Date | null }): string => {
+  const at = mr.qsAt ?? mr.pmAt;
+  return at ? new Date(at.getTime() + 330 * 60000).toISOString().slice(0, 10) : '';
+};
+
 export async function listPool(query: PoolQuery): Promise<PoolRowDto[]> {
   const [world, lookups] = await Promise.all([loadWorld(), buildLookups()]);
   const now = today();
@@ -87,8 +94,9 @@ export async function listPool(query: PoolQuery): Promise<PoolRowDto[]> {
   const answered = new Map(described.map((l) => [String(l._id), l]));
   // Drawings and BOQ sheets on the MR, so the buyer can open them from the pool.
   const withFiles = await Mr.find({ _id: { $in: [...new Set(rows.map((r) => r.mr.id))] } })
-    .select('boqFiles boq deliverTo')
+    .select('boqFiles boq deliverTo qsAt pmAt')
     .lean();
+  const approvedOn = new Map(withFiles.map((m) => [String(m._id), approvedDay(m)]));
   // Where the site engineer asked for it to go, so the buyer can set the PO to match.
   const deliverTo = new Map(withFiles.map((m) => [String(m._id), m.deliverTo ?? '']));
   const attachments = new Map(
@@ -121,6 +129,7 @@ export async function listPool(query: PoolQuery): Promise<PoolRowDto[]> {
         projectId: row.mr.projectId,
         projectCode: lookups.projectCode(row.mr.projectId),
         requiredDate: row.mr.requiredDate,
+        approvedDate: approvedOn.get(row.mr.id) ?? '',
         overdue: row.mr.requiredDate < now,
         itemId: item.id,
         itemCode: item.code,
@@ -186,6 +195,10 @@ export async function listMaterialStatus(query: PoolQuery): Promise<MaterialStat
     .select('description measurement procRemark')
     .lean();
   const extra = new Map(described.map((l) => [String(l._id), l]));
+  const approvals = await Mr.find({ _id: { $in: [...new Set(picked.map((l) => String(l.mrId)))] } })
+    .select('qsAt pmAt')
+    .lean();
+  const approvedOn = new Map(approvals.map((m) => [String(m._id), approvedDay(m)]));
 
   return picked
     .map((line) => {
@@ -215,6 +228,7 @@ export async function listMaterialStatus(query: PoolQuery): Promise<MaterialStat
         projectId: String(mr.projectId),
         projectCode: lookups.projectCode(mr.projectId),
         requiredDate: mr.requiredDate,
+        approvedDate: approvedOn.get(String(mr.id)) ?? '',
         itemCode: item.code,
         itemName: item.name,
         mrDescription: [more?.description, more?.measurement]
