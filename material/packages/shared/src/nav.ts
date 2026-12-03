@@ -90,6 +90,7 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/pos', label: 'Purchase orders' },
     { href: '/docs', label: 'Invoices & DOs', count: 'docs' },
     { href: '/reports', label: 'Reports' },
+    { href: '/purchase-history', label: 'Purchase History' },
     { href: '/notifications', label: 'Notifications', count: 'notifications' },
   ],
   MGMT: [

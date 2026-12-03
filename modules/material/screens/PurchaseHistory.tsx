@@ -14,7 +14,7 @@ import { fmtDate, money, qty } from '@mm/lib/format';
  * Purchase History - every item bought on a PO that went through (approved, part received
  * or received): from which vendor, at what rate and amount, on which PO and when. Grouped
  * by item, newest PO first; the whole list or one item's history downloads as CSV or .xlsx.
- * Procurement and the administrators only - the Material API decides that.
+ * Procurement, the Procurement Manager and the administrators only - the Material API decides that.
  */
 export default function PurchaseHistory() {
   const router = useRouter();

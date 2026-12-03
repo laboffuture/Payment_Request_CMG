@@ -30,7 +30,7 @@ import {
 import { sendCsv, wrap } from '../lib/http.js';
 import { buildXlsx, xlsxFilename } from '../lib/xlsx.js';
 import { listPurchaseHistory } from '../services/purchaseHistory.service.js';
-import { badRequest, forbidden } from '../lib/errors.js';
+import { badRequest } from '../lib/errors.js';
 import { validateBody } from '../middleware/validate.js';
 import { actorOf, authorize, requireAuth } from '../middleware/auth.js';
 import { idempotency } from '../middleware/idempotency.js';
@@ -210,15 +210,11 @@ procurementRouter.get(
  * administrators. The download takes the screen's filters - PO dates, vendor, item, search -
  * so it holds what is on screen, or one item's history when an item is given.
  */
-/* Procurement and the administrators (Administrator and Material Admin) only - not the
-   Procurement Manager, whom authorize('PROC') would let in as well. */
-const purchaseHistoryRoles = (req: Request, _res: Response, next: NextFunction): void =>
-  req.actor?.role === 'PROC' || req.actor?.role === 'ADMIN' ? next() : next(forbidden());
-
 procurementRouter.get(
   '/purchase-history',
   requireAuth,
-  purchaseHistoryRoles,
+  // Procurement (and so the Procurement Manager) and the administrators.
+  authorize('PROC', 'ADMIN'),
   wrap(async (_req, res) => {
     res.json(await listPurchaseHistory());
   }),
@@ -227,7 +223,8 @@ procurementRouter.get(
 procurementRouter.get(
   '/purchase-history.:format(csv|xlsx)',
   requireAuth,
-  purchaseHistoryRoles,
+  // Procurement (and so the Procurement Manager) and the administrators.
+  authorize('PROC', 'ADMIN'),
   wrap(async (req, res) => {
     const text = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string).trim() : '');
     const from = text('from');
