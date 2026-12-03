@@ -29,7 +29,8 @@ import {
 } from '@cm/shared';
 import { sendCsv, wrap } from '../lib/http.js';
 import { buildXlsx, xlsxFilename } from '../lib/xlsx.js';
-import { badRequest } from '../lib/errors.js';
+import { listPurchaseHistory } from '../services/purchaseHistory.service.js';
+import { badRequest, forbidden } from '../lib/errors.js';
 import { validateBody } from '../middleware/validate.js';
 import { actorOf, authorize, requireAuth } from '../middleware/auth.js';
 import { idempotency } from '../middleware/idempotency.js';
@@ -201,6 +202,98 @@ procurementRouter.get(
       return;
     }
     sendCsv(res, csvFilename('consolidate-mrs'), buildCsv([...columns], out));
+  }),
+);
+
+/**
+ * Purchase History: every line of every PO that went through, for procurement and the
+ * administrators. The download takes the screen's filters - PO dates, vendor, item, search -
+ * so it holds what is on screen, or one item's history when an item is given.
+ */
+/* Procurement and the administrators (Administrator and Material Admin) only - not the
+   Procurement Manager, whom authorize('PROC') would let in as well. */
+const purchaseHistoryRoles = (req: Request, _res: Response, next: NextFunction): void =>
+  req.actor?.role === 'PROC' || req.actor?.role === 'ADMIN' ? next() : next(forbidden());
+
+procurementRouter.get(
+  '/purchase-history',
+  requireAuth,
+  purchaseHistoryRoles,
+  wrap(async (_req, res) => {
+    res.json(await listPurchaseHistory());
+  }),
+);
+
+procurementRouter.get(
+  '/purchase-history.:format(csv|xlsx)',
+  requireAuth,
+  purchaseHistoryRoles,
+  wrap(async (req, res) => {
+    const text = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string).trim() : '');
+    const from = text('from');
+    const to = text('to');
+    const vendorId = text('vendorId');
+    const itemId = text('itemId');
+    const words = text('q').toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = (await listPurchaseHistory()).filter((r) => {
+      if (from && r.poDate < from) return false;
+      if (to && r.poDate > to) return false;
+      if (vendorId && r.vendorId !== vendorId) return false;
+      if (itemId && r.itemId !== itemId) return false;
+      if (!words.length) return true;
+      const hay = [r.itemName, r.itemCode, r.category, r.description, r.measurement, r.vendorName, r.poNo, r.projects]
+        .join(' ')
+        .toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    const columns = [
+      'Item code',
+      'Item',
+      'Category',
+      'Description',
+      'Measurement',
+      'Vendor',
+      'PO no.',
+      'PO date',
+      'Project',
+      'Qty',
+      'Unit',
+      'Rate',
+      'Amount',
+      'Tax %',
+      'Tax',
+      'Total',
+      'Currency',
+    ] as const;
+    const out = rows.map((r) => ({
+      'Item code': r.itemCode,
+      Item: r.itemName,
+      Category: r.category,
+      Description: r.description,
+      Measurement: r.measurement,
+      Vendor: r.vendorName,
+      'PO no.': r.poNo,
+      'PO date': r.poDate,
+      Project: r.projects,
+      Qty: r.qty,
+      Unit: r.unit,
+      Rate: r.rate,
+      Amount: r.amount,
+      'Tax %': r.taxPct,
+      Tax: r.taxAmount,
+      Total: r.total,
+      Currency: r.currency,
+    }));
+    // One item's download is named after its code.
+    const one = itemId && rows[0] ? `-${rows[0].itemCode.replace(/[^A-Za-z0-9._-]+/g, '-')}` : '';
+    const base = `purchase-history${one}`;
+    if (req.params.format === 'xlsx') {
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${xlsxFilename(base)}"`);
+      res.send(buildXlsx('Purchase History', [...columns], out));
+      return;
+    }
+    sendCsv(res, csvFilename(base), buildCsv([...columns], out));
   }),
 );
 

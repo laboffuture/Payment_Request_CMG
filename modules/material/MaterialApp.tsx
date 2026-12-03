@@ -3,7 +3,7 @@ import {createContext,useContext,useMemo,type ComponentType,type ReactNode} from
 import {QueryClient,QueryClientProvider,useQuery} from "@tanstack/react-query";
 import {Bell,BellRing,Boxes,ClipboardCheck,ClipboardList,FileBarChart,FilePlus2,
   FolderKanban,LayoutDashboard,Layers,ListChecks,Mail,MessagesSquare,Package,PackageCheck,
-  PackagePlus,Printer,Receipt,ScrollText,ShoppingCart,Stamp,Tags,Truck,Upload,BadgeCheck,Warehouse} from "lucide-react";
+  PackagePlus,Printer,Receipt,ScrollText,ShoppingCart,Stamp,Tags,Truck,Upload,BadgeCheck,Warehouse,History} from "lucide-react";
 import {NAV,homeFor,resolveDeepLink,type Role} from "@cm/shared";
 import {setActiveMaterialRole} from "./lib/api";
 import {MaterialNavProvider,RouteParams,onMaterialPath,useMaterialLocation,useRouter} from "./lib/nav";
@@ -45,6 +45,7 @@ import QsQueue from "./screens/QsQueue";
 import PettyCash from "./screens/PettyCash";
 import Receive from "./screens/Receive";
 import Reports from "./screens/Reports";
+import PurchaseHistory from "./screens/PurchaseHistory";
 import Rfqs from "./screens/Rfqs";
 import RfqDetail from "./screens/RfqDetail";
 import VendorEnquiries from "./screens/vendor/Enquiries";
@@ -74,7 +75,7 @@ const ROUTES:[string,ComponentType][]=[
   ["/notifications",Notifications],["/petty-cash",PettyCash],["/pm",PmQueue],["/pool",Pool],
   ["/pos",Pos],["/pos/new",PoNew],["/pos/approvals",PoApprovals],["/pos/validate",PoValidate],
   ["/pos/:id",PoDetail],["/pos/:id/edit",PoEdit],["/pos/:id/revise",PoRevise],
-  ["/qs",QsQueue],["/receive",Receive],["/reports",Reports],
+  ["/qs",QsQueue],["/receive",Receive],["/reports",Reports],["/purchase-history",PurchaseHistory],
   ["/rfqs",Rfqs],["/rfqs/:id",RfqDetail],
   ["/vendor",VendorEnquiries],["/vendor/pos",VendorPos],["/vendor/docs",VendorDocs],
   ["/vendor/rfqs/:id",VendorRfqQuote],
@@ -93,7 +94,7 @@ function match(path:string):{Screen:ComponentType;params:Record<string,string>}{
 // ------------------------------------------------------------------- sidebar
 const ICONS:Record<string,ComponentType<{className?:string}>>={
   "/":LayoutDashboard,"/mrs":ClipboardList,"/mrs/new":FilePlus2,"/pos":ShoppingCart,
-  "/receive":PackageCheck,"/reports":FileBarChart,"/notifications":Bell,"/pm":ClipboardCheck,
+  "/receive":PackageCheck,"/reports":FileBarChart,"/purchase-history":History,"/notifications":Bell,"/pm":ClipboardCheck,
   "/rfqs":MessagesSquare,"/inventory":Boxes,"/store-stock":Warehouse,"/qs":ListChecks,"/pos/validate":BadgeCheck,
   "/pool":Layers,"/pos/new":FilePlus2,"/docs":Receipt,"/pos/approvals":Stamp,"/grn":PackagePlus,
   "/issue":Truck,"/issues":ScrollText,"/admin/projects":FolderKanban,

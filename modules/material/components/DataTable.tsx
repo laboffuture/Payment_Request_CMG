@@ -28,6 +28,8 @@ interface Props<T> {
   emptyText: string;
   /** an optional group heading row before a group of rows */
   groupBy?: (row: T) => string | null;
+  /** buttons shown at the right of a group heading, for the group's first row */
+  groupActions?: (row: T) => ReactNode;
   rowClassName?: (row: T) => string;
 }
 
@@ -38,11 +40,10 @@ export function DataTable<T>({
   onRowClick,
   emptyText,
   groupBy,
+  groupActions,
   rowClassName,
 }: Props<T>) {
   if (!rows.length) return <EmptyState text={emptyText} />;
-
-  let lastGroup: string | null = null;
 
   return (
     <div className="card mm-table">
@@ -58,17 +59,24 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, i) => {
             const group = groupBy?.(row) ?? null;
-            const showGroup = group !== null && group !== lastGroup;
-            if (showGroup) lastGroup = group;
+            // A heading wherever the group changes from the row before.
+            const showGroup = group !== null && (i === 0 || (groupBy?.(rows[i - 1]!) ?? null) !== group);
 
             return (
               <Fragment key={rowKey(row)}>
                 {showGroup ? (
                   <tr>
                     <td className="grp" colSpan={columns.length}>
-                      {group}
+                      {groupActions ? (
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                          <span>{group}</span>
+                          <span className="flex gap-2 noprint">{groupActions(row)}</span>
+                        </div>
+                      ) : (
+                        group
+                      )}
                     </td>
                   </tr>
                 ) : null}

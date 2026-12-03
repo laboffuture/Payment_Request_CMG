@@ -649,6 +649,41 @@ export interface PoolRowDto {
 }
 
 /**
+ * One line of a purchase order that went through - approved, part received or received -
+ * for the Purchase History register: what was bought, from whom, at what price, on which PO.
+ */
+export interface PurchaseHistoryRowDto {
+  poLineId: string;
+  poId: string;
+  /** with " Rev n" once revised */
+  poNo: string;
+  /** the PO date as printed on the PO (India time, YYYY-MM-DD) */
+  poDate: string;
+  poStatus: string;
+  vendorId: string;
+  vendorName: string;
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  category: string;
+  /** the PO line's own description and measurement */
+  description: string;
+  measurement: string;
+  unit: string;
+  qty: number;
+  rate: number;
+  /** qty x rate, before tax */
+  amount: number;
+  taxPct: number;
+  taxAmount: number;
+  /** amount + tax */
+  total: number;
+  currency: string;
+  /** the projects the line was bought for */
+  projects: string;
+}
+
+/**
  * One material QS approved for purchase, whatever has happened to it since - the status
  * view of Consolidate MRs. Unlike a pool row it stays listed once it is fully ordered or
  * delivered.

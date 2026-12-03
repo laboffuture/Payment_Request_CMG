@@ -76,6 +76,8 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/pos', label: 'Purchase orders' },
     { href: '/docs', label: 'Invoices & DOs', count: 'docs' },
     { href: '/reports', label: 'Reports' },
+    // Everything bought: item, vendor, amount, PO number and date - to look up and download.
+    { href: '/purchase-history', label: 'Purchase History' },
     { href: '/notifications', label: 'Notifications', count: 'notifications' },
   ],
   PROC_MGR: [
@@ -134,6 +136,7 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/inventory', label: 'Inventory' },
     { href: '/store-stock', label: 'Store Stock' },
     { href: '/reports', label: 'Reports' },
+    { href: '/purchase-history', label: 'Purchase History' },
     { href: '/notifications', label: 'Notifications', count: 'notifications' },
   ],
   // Operations and IT Manager, until their own flow is defined: look, never act.
