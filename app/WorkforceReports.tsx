@@ -4,13 +4,14 @@ import{FileBarChart}from"lucide-react";
 import{csv,frequencies,liveStatus,readable,statusTone,timeliness,useAsync,useWorkforce}from"./workforce-store";
 import type{Summary}from"./workforce-store";
 import{Empty,ErrorBlock,Loading}from"./WorkforceShared";
+import{useRemembered}from"../lib/remembered";
 
 const n=(v:unknown)=>Number(v)||0;
 
 export function WorkforceReports({openProfile,flash}:{openProfile:(id:string)=>void;flash:(m:string)=>void}){
   const wf=useWorkforce();
-  const [f,setF]=useState({employeeId:"",deptId:"",frequency:"",status:"",from:"",to:""});
-  const [nameSearch,setNameSearch]=useState("");
+  const [f,setF]=useRemembered("pay.workforceReports.f",{employeeId:"",deptId:"",frequency:"",status:"",from:"",to:""});
+  const [nameSearch,setNameSearch]=useRemembered("pay.workforceReports.nameSearch","");
   const [running,setRunning]=useState(false);
   const set=(k:keyof typeof f,v:string)=>setF(p=>({...p,[k]:v}));
 

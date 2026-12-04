@@ -11,13 +11,14 @@ import{CONSOLIDATION_ROLES,moneyList,totalsOf}from"../lib/consolidation";
 import type{BatchPayment}from"../lib/consolidation";
 import{MoveToConsolidated,loadConsolidations}from"./ConsolidatedPayments";
 import{BudgetBadge,ProjectBudgets}from"./JobBudget";
+import{useRemembered}from"../lib/remembered";
 type Payment={paidAmount?:number;jbCode?:string;project?:string;deptPriority?:string;deptPriorityBy?:string;id:number;requestNo:string;company:string;vendor:string;amount:number;currency:string;due:string;urgency:string;status:string;owner:string;department:string;nature?:string;tds?:string;tdsPercent?:string;tdsValue?:string;projectCode?:string;invoiceNumber?:string;invoiceDate?:string;paymentTerms?:string;period?:string;lastActionBy?:string;lastActionNote?:string;latestRemark?:string;latestRemarkBy?:string;lastActionAt?:string;rejectionNote?:string;resubmitNote?:string;poNumber?:string;raisedBy?:string;createdAt?:string};
 const queues=[
  ["All","All requests"],["Management","Management approval"],["AccountsAvailable","Accounts available"],["AccountsMine","My Accounts tasks"],["AuditAvailable","Audit available"],["AuditMine","My Audit tasks"],["Observations","Audit observations & queries"],["Recheck","Audit reconfirmation"],["Finance","Finance release"],["Closed","Completed"],["Rejected","Rejected"]
 ] as const;
 const statusTone=(s:string)=>s==="Query Raised"||s==="Audit Query"?"amber":s.includes("Observation")||s.includes("Rejected")?"red":s.includes("Closed")||s.includes("Released")||s.includes("Booked")?"green":s.includes("Audit")?"blue":s.includes("Finance")?"violet":"amber";
 export default function PaymentWorkbench({rows,role,search,setSearch,open,create,onDelete,departments=[],companies=[]}:{departments?:string[];companies?:string[];rows:Payment[];role:string;search:string;setSearch:(s:string)=>void;open:(p:Payment)=>void;create:()=>void;onDelete?:(p:Payment)=>void}){
- const[tab,setTab]=useState("All"),[department,setDepartment]=useState("All departments"),[companyPicks,setCompanyPicks]=useState<string[]>([]),[status,setStatus]=useState("All statuses"),[from,setFrom]=useState(""),[to,setTo]=useState("");
+ const[tab,setTab]=useRemembered("pay.workbench.tab","All"),[department,setDepartment]=useRemembered("pay.workbench.department","All departments"),[companyPicks,setCompanyPicks]=useRemembered<string[]>("pay.workbench.companyPicks",[]),[status,setStatus]=useRemembered("pay.workbench.status","All statuses"),[from,setFrom]=useRemembered("pay.workbench.from",""),[to,setTo]=useRemembered("pay.workbench.to","");
  /* Tick boxes on All requests, for the roles that keep consolidated payments: the ticked
     requests are combined into a batch there. Requests already in a batch show its number. */
  const canConsolidate=CONSOLIDATION_ROLES.includes(role)&&tab==="All";

@@ -21,6 +21,7 @@ import{ACCOUNTS_ROLES,ACTION_LABEL,BILLING_ROLES,BILLING_STATUSES,CC_CERTIFICATI
   from"../lib/completion-stages";
 import type{Stage}from"../lib/completion-stages";
 import{stamp}from"../lib/stamp";
+import{useRemembered}from"../lib/remembered";
 
 type Props={role:string;userEmail?:string;flash?:(m:string)=>void};
 type Totals=Record<string,{invoiced:number;certified:number}>;
@@ -31,8 +32,8 @@ const same=(a?:string,b?:string)=>!!a&&!!b&&a.trim().toLowerCase()===b.trim().to
 const EVERY=[1,3,7,14,30];
 
 export default function CompletionBilling({role,userEmail="",flash}:Props){
-  const[view,setView]=useState<"cycles"|"jobs">("cycles");
-  const[stage,setStage]=useState("All stages"),[q,setQ]=useState(""),[open,setOpen]=useState<Cycle|null>(null);
+  const[view,setView]=useRemembered<"cycles"|"jobs">("pay.completion.view","cycles");
+  const[stage,setStage]=useRemembered("pay.completion.stage","All stages"),[q,setQ]=useRemembered("pay.completion.q",""),[open,setOpen]=useState<Cycle|null>(null);
   const[version,setVersion]=useState(0);
   const reload=()=>setVersion(v=>v+1);
   const{data,loading,error}=useAsync(()=>completionApi.load(),[version]);

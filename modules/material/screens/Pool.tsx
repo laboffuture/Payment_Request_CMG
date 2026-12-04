@@ -32,6 +32,7 @@ import { usePoDraft } from '@mm/features/po/draft';
 import { HoldFiles, ProcHolds } from '@mm/features/pool/ProcHolds';
 import { ReceiptFiles } from '@mm/features/store/ReceiptFiles';
 import { AttachmentButton } from '@mm/features/mr/MrAttachments';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Consolidate MRs.
@@ -53,18 +54,18 @@ export default function PoolPage() {
   const reference = useReference();
   const { setRows } = usePoDraft();
 
-  const [projectId, setProjectId] = useState('');
-  const [category, setCategory] = useState('');
+  const [projectId, setProjectId] = useRemembered('mm.pool.projectId', '');
+  const [category, setCategory] = useRemembered('mm.pool.category', '');
   // Two views of the same materials: what is left to order, and the status of everything.
-  const [view, setView] = useState<'ORDER' | 'STATUS'>('ORDER');
-  const [statusFilter, setStatusFilter] = useState<MaterialStatus | ''>('');
-  const [search, setSearch] = useState('');
+  const [view, setView] = useRemembered<'ORDER' | 'STATUS'>('mm.pool.view', 'ORDER');
+  const [statusFilter, setStatusFilter] = useRemembered<MaterialStatus | ''>('mm.pool.statusFilter', '');
+  const [search, setSearch] = useRemembered('mm.pool.search', '');
   // Required-by date range. Either end can be left open.
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useRemembered('mm.pool.from', '');
+  const [to, setTo] = useRemembered('mm.pool.to', '');
   // The day QS approved the MR, as a second range. Either end can be left open.
-  const [apFrom, setApFrom] = useState('');
-  const [apTo, setApTo] = useState('');
+  const [apFrom, setApFrom] = useRemembered('mm.pool.apFrom', '');
+  const [apTo, setApTo] = useRemembered('mm.pool.apTo', '');
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [rfqOpen, setRfqOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);

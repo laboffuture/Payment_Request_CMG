@@ -5,6 +5,7 @@ import{csv,priorities,shift,stamp,today,useAsync,useWorkforce}from"./workforce-s
 import type{Employee,Observation,Priority}from"./workforce-store";
 import{Empty,ErrorBlock,Loading,Pager}from"./WorkforceShared";
 import Attachments from"./Attachments";
+import{useRemembered}from"../lib/remembered";
 
 const LIMIT=25;
 const OBS_STATUS=["Open","Acknowledged","Resolved","Closed"];
@@ -17,10 +18,10 @@ const obsTone=(s:string)=>s==="Resolved"||s==="Closed"?"green":s==="Acknowledged
 export default function ObservationDesk({openProfile,flash,canManage=true,head=false}:{openProfile:(id:string)=>void;flash:(m:string)=>void;canManage?:boolean;head?:boolean}){
   const wf=useWorkforce();
   const [raw,setRaw]=useState("");
-  const [q,setQ]=useState("");
-  const [status,setStatus]=useState("");
+  const [q,setQ]=useRemembered("pay.observations.q","");
+  const [status,setStatus]=useRemembered("pay.observations.status","");
   const [mine,setMine]=useState("");
-  const [project,setProject]=useState("");
+  const [project,setProject]=useRemembered("pay.observations.project","");
   const [auditor,setAuditor]=useState("");
   const [offset,setOffset]=useState(0);
   const [open,setOpen]=useState<string|null>(null);

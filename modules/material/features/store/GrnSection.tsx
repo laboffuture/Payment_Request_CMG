@@ -10,6 +10,7 @@ import { useAction } from '@mm/lib/hooks';
 import { fmtDate, qty } from '@mm/lib/format';
 import { useSession } from '@mm/lib/session';
 import { ReceiptFiles } from './ReceiptFiles';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Receiving against a PO.
@@ -20,7 +21,8 @@ import { ReceiptFiles } from './ReceiptFiles';
  */
 export function GrnSection({ location }: { location: 'STORE' | 'SITE' }) {
   const toast = useToast();
-  const [search, setSearch] = useState('');
+  // GRN at the store and Receive at site keep their own search
+  const [search, setSearch] = useRemembered(`mm.grn.${location}.search`, '');
   const [selectedNo, setSelectedNo] = useState('');
   const [receive, setReceive] = useState<Record<string, { now: string; rejected: string }>>({});
   const [header, setHeader] = useState({ dnNo: '', invNo: '', remark: '' });

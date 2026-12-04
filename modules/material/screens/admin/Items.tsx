@@ -12,6 +12,7 @@ import { Btn, PageHeader } from '@mm/components/ui';
 import { subCategoriesOf, unitsOf, useReference, type Reference } from '@mm/lib/reference';
 import { useToast } from '@mm/components/Toast';
 import { money } from '@mm/lib/format';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Prototype: VIEWS.items, A.addMaster.
@@ -385,8 +386,8 @@ function downloadItems(items: ItemDto[], category: string) {
 
 export default function ItemsPage() {
   const reference = useReference();
-  const [category, setCategory] = useState('');
-  const [search, setSearch] = useState('');
+  const [category, setCategory] = useRemembered('mm.items.category', '');
+  const [search, setSearch] = useRemembered('mm.items.search', '');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ItemDto | null>(null);
   const [deleting, setDeleting] = useState<ItemDto | null>(null);

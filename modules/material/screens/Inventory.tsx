@@ -9,6 +9,7 @@ import { Btn, PageHeader } from '@mm/components/ui';
 import { Modal } from '@mm/components/Modal';
 import { fmtDate, qty } from '@mm/lib/format';
 import { useReference } from '@mm/lib/reference';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Prototype: VIEWS.inventory and A.ledger.
@@ -18,8 +19,8 @@ import { useReference } from '@mm/lib/reference';
  */
 export default function InventoryPage() {
   const reference = useReference();
-  const [category, setCategory] = useState('');
-  const [search, setSearch] = useState('');
+  const [category, setCategory] = useRemembered('mm.inventory.category', '');
+  const [search, setSearch] = useRemembered('mm.inventory.search', '');
   const [ledgerFor, setLedgerFor] = useState<InventoryRowDto | null>(null);
 
   const query = new URLSearchParams();

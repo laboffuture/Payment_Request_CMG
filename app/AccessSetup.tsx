@@ -18,6 +18,7 @@ import{accountsApi,type Account}from"./audit-api";
 import{MATERIAL_ROLE_NAMES,PAYMENT_ROLES,isEnabledMaterialRole,type MaterialScope}from"../lib/roles";
 import{csv}from"./workforce-store";
 import{Pager}from"./WorkforceShared";
+import{useRemembered}from"../lib/remembered";
 
 /* Real logins, from wf_users through /api/auth/users.
 
@@ -42,7 +43,7 @@ type Person={id:string;name:string;code:string;department:string;email:string};
 
 export default function AccessSetup(){
  const[users,setUsers]=useState<Account[]>([]),[people,setPeople]=useState<Person[]>([]);
- const[show,setShow]=useState(false),[tab,setTab]=useState<"users"|"matrix">("users");
+ const[show,setShow]=useState(false),[tab,setTab]=useRemembered<"users"|"matrix">("pay.access.tab","users");
  const[loading,setLoading]=useState(true),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const[issued,setIssued]=useState<{email:string;password:string}|null>(null);
  const[me,setMe]=useState("");

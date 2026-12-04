@@ -13,6 +13,7 @@ import{stamp}from"../lib/stamp";
 import{ACCOUNT_TYPES,BANK_PROOF,COUNTRIES,FIELDS,FLOW,GST_REG_TYPES,HOLDS,MOVE,PAYMENT_TERMS,REQUIRED_TO_LEAVE,SECTIONS,
   STATES_BY_COUNTRY,VENDOR_SOURCES,VENDOR_TYPES,WAITING_ON,YES_NO,YES_NO_NA,isRequired,missingFields,termDays}from"../lib/vendor-master";
 import type{Choices,Field,Move,Section,VendorStatus}from"../lib/vendor-master";
+import{useRemembered}from"../lib/remembered";
 
 type Vendor=Record<string,string>&{id:string;vendorCode:string;status:VendorStatus;legalName:string};
 type Doc={id:string;kind:string;fileName:string;mime:string;bytes:number;uploadedBy:string;uploadedAt:string};
@@ -42,7 +43,7 @@ const tone=(s:string)=>s==="Active"?"ok":["Rejected","Blocked"].includes(s)?"bad
 const blank=():Record<string,string>=>Object.fromEntries(FIELDS.map(f=>[f.key,f.key==="country"?"India":""]));
 
 export default function VendorMaster({flash}:{flash?:(m:string)=>void}){
-  const[status,setStatus]=useState<string>(""),[q,setQ]=useState(""),[open,setOpen]=useState<string|null>(null),
+  const[status,setStatus]=useRemembered<string>("pay.vendors.status",""),[q,setQ]=useRemembered("pay.vendors.q",""),[open,setOpen]=useState<string|null>(null),
     [adding,setAdding]=useState(false),[version,setVersion]=useState(0);
   const reload=()=>setVersion(v=>v+1);
   const{data,loading,error}=useAsync(()=>call<{vendors:Vendor[];choices:Lists;canCreate:boolean}>(API),[version]);

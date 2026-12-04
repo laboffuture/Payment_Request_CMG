@@ -9,6 +9,7 @@ import { downloadFile, get } from '@mm/lib/api';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Grid, PageHeader, Tile } from '@mm/components/ui';
 import { fmtDate, money, qty } from '@mm/lib/format';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Purchase History - every item bought on a PO that went through (approved, part received
@@ -18,10 +19,10 @@ import { fmtDate, money, qty } from '@mm/lib/format';
  */
 export default function PurchaseHistory() {
   const router = useRouter();
-  const [search, setSearch] = useState('');
-  const [vendorId, setVendorId] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [search, setSearch] = useRemembered('mm.purchaseHistory.search', '');
+  const [vendorId, setVendorId] = useRemembered('mm.purchaseHistory.vendorId', '');
+  const [from, setFrom] = useRemembered('mm.purchaseHistory.from', '');
+  const [to, setTo] = useRemembered('mm.purchaseHistory.to', '');
 
   const history = useQuery({
     queryKey: ['purchase-history'],

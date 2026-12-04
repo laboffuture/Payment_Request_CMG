@@ -8,6 +8,7 @@ import { get } from '@mm/lib/api';
 import { Btn, PageHeader, Tabs } from '@mm/components/ui';
 import { PoTable } from '@mm/features/po/PoTable';
 import { useSession } from '@mm/lib/session';
+import { useRemembered } from '@/lib/remembered';
 
 /** The month a PO was raised in, India time, as on the printed PO: "2026-12". */
 const poMonth = (createdAt: string): string =>
@@ -21,12 +22,12 @@ const monthLabel = (m: string): string =>
 export default function PosPage() {
   const { me } = useSession();
   const router = useRouter();
-  const [status, setStatus] = useState<string>('');
-  const [search, setSearch] = useState('');
-  const [site, setSite] = useState('');
-  const [category, setCategory] = useState('');
-  const [month, setMonth] = useState('');
-  const [vendorId, setVendorId] = useState('');
+  const [status, setStatus] = useRemembered<string>('mm.pos.status', '');
+  const [search, setSearch] = useRemembered('mm.pos.search', '');
+  const [site, setSite] = useRemembered('mm.pos.site', '');
+  const [category, setCategory] = useRemembered('mm.pos.category', '');
+  const [month, setMonth] = useRemembered('mm.pos.month', '');
+  const [vendorId, setVendorId] = useRemembered('mm.pos.vendorId', '');
 
   const list = useQuery({
     queryKey: ['pos', status],

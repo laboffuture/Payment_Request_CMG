@@ -3,6 +3,7 @@ import{ChevronDown,ChevronRight,Download,Search}from"lucide-react";
 import{useMemo,useState}from"react";
 import type{ReactNode}from"react";
 import{csv}from"./workforce-store";
+import{useRemembered}from"../lib/remembered";
 
 /* The dashboard's breakdown tabs: the same payment requests the reader already sees,
    grouped by project, vendor, sub-contractor, week, department, entity, currency,
@@ -120,7 +121,7 @@ function weekly(rows:Row[]):(Group&{raised:Row[];paid:Row[]})[]{
     return{key:w,label:`${fmtDay(w)} – ${fmtDay(end)}`,rows:Array.from(new Map([...g.raised,...g.paid].map(p=>[p.id,rows.find(x=>x.id===p.id)||p])).values()),raised:g.raised,paid:g.paid}})}
 
 export default function DashboardBreakdowns({payments,open,children}:{payments:Row[];open:(p:Row)=>void;children:ReactNode}){
-  const[tab,setTab]=useState("overview");
+  const[tab,setTab]=useRemembered("pay.dashboard.tab","overview");
   return <>
     <div className="bd-bar"><div className="wb-tabs bd-tabs" role="tablist">
       <button role="tab" aria-selected={tab==="overview"} className={tab==="overview"?"active":""} onClick={()=>setTab("overview")}>Overview</button>
@@ -130,7 +131,7 @@ export default function DashboardBreakdowns({payments,open,children}:{payments:R
   </>}
 
 function Breakdown({tab,payments,open}:{tab:Tab;payments:Row[];open:(p:Row)=>void}){
-  const[q,setQ]=useState(""),[openKey,setOpenKey]=useState("");
+  const[q,setQ]=useRemembered(`pay.dashboard.${tab.id}.q`,""),[openKey,setOpenKey]=useState("");
   const isWeek=tab.id==="weekly";
   const groups=useMemo(()=>isWeek?weekly(payments):tab.groups(payments),[payments,tab,isWeek]);
   const words=q.trim().toLowerCase().split(/\s+/).filter(Boolean);

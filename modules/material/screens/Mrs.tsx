@@ -10,6 +10,7 @@ import { Btn, PageHeader, Tabs } from '@mm/components/ui';
 import { MrTable } from '@mm/features/mr/MrTable';
 import { useSession } from '@mm/lib/session';
 import { useReference } from '@mm/lib/reference';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Prototype: VIEWS.mrs — status tabs, project filter, "PDF — all N shown"
@@ -38,9 +39,9 @@ function Mrs() {
   const { me } = useSession();
   const router = useRouter();
   const reference = useReference();
-  const [status, setStatus] = useState<string>('');
-  const [projectId, setProjectId] = useState('');
-  const [search, setSearch] = useState('');
+  const [status, setStatus] = useRemembered<string>('mm.mrs.status', '');
+  const [projectId, setProjectId] = useRemembered('mm.mrs.projectId', '');
+  const [search, setSearch] = useRemembered('mm.mrs.search', '');
 
   // Only a site engineer and the administrator keep drafts of their own here.
   const tabs = TABS.filter((t) => t.value !== 'DRAFT' || me.role === 'SITE' || me.role === 'ADMIN');

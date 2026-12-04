@@ -7,6 +7,7 @@ import { get } from '@mm/lib/api';
 import { PageHeader, Tabs } from '@mm/components/ui';
 import { DocsTable } from '@mm/features/docs/DocsTable';
 import { useSession } from '@mm/lib/session';
+import { useRemembered } from '@/lib/remembered';
 
 /** Prototype: VIEWS.docs — to check / verified / rejected / all. */
 const TABS = [
@@ -18,7 +19,7 @@ const TABS = [
 
 export default function DocsPage() {
   const { me } = useSession();
-  const [status, setStatus] = useState<string>('SUBMITTED');
+  const [status, setStatus] = useRemembered<string>('mm.docs.status', 'SUBMITTED');
 
   const list = useQuery({
     queryKey: ['docs', status],

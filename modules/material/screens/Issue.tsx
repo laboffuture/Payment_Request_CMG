@@ -9,6 +9,7 @@ import { Btn, Card, EmptyState, PageHeader, Stack } from '@mm/components/ui';
 import { useToast } from '@mm/components/Toast';
 import { useAction } from '@mm/lib/hooks';
 import { fmtDate, qty } from '@mm/lib/format';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Prototype: VIEWS.issue / A.createIssue — issuable lines grouped by MR.
@@ -21,9 +22,9 @@ export default function IssuePage() {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [vehicles, setVehicles] = useState<Record<string, string>>({});
   // The report to download: what was issued (by issue date), or the list below.
-  const [kind, setKind] = useState<'issued' | 'to-issue'>('issued');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [kind, setKind] = useRemembered<'issued' | 'to-issue'>('mm.issue.kind', 'issued');
+  const [from, setFrom] = useRemembered('mm.issue.from', '');
+  const [to, setTo] = useRemembered('mm.issue.to', '');
 
   const download = (format: 'csv' | 'xlsx') => {
     const q = new URLSearchParams({ kind });

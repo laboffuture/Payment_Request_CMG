@@ -5,6 +5,7 @@ import{useCallback,useEffect,useState}from"react";
 import{useWorkforce,type Role}from"./workforce-store";
 import{RoleEditor}from"./WorkforceShared";
 import{JobBudgetEditor,refreshBudgets}from"./JobBudget";
+import{useRemembered}from"../lib/remembered";
 
 /* Master data, for an Administrator.
 
@@ -26,7 +27,7 @@ const call=async(url:string,method:string,body?:unknown)=>{
   return d};
 
 export default function SettingsDesk({changed}:{changed?:()=>void}){
-  const[tab,setTab]=useState<"lists"|"designations"|"fields"|"approvals">("lists");
+  const[tab,setTab]=useRemembered<"lists"|"designations"|"fields"|"approvals">("pay.settings.tab","lists");
   return <div className="page settings-page">
     <div className="intro"><div><small>ADMINISTRATION</small><h2>Settings</h2>
       <p>Maintain the choices behind the dropdowns, and add extra fields to a form,

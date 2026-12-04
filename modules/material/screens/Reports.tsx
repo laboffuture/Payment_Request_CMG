@@ -13,6 +13,7 @@ import {
 import { downloadFile, get } from '@mm/lib/api';
 import { Btn, EmptyState, Grid, PageHeader, Tabs, Tile } from '@mm/components/ui';
 import { useReference } from '@mm/lib/reference';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Reports & MIS.
@@ -31,8 +32,8 @@ export default function ReportsPage() {
 function Reports() {
   const router = useRouter();
   const reference = useReference();
-  const [tab, setTab] = useState<ReportTab>('lines');
-  const [projectId, setProjectId] = useState('');
+  const [tab, setTab] = useRemembered<ReportTab>('mm.reports.tab', 'lines');
+  const [projectId, setProjectId] = useRemembered('mm.reports.projectId', '');
 
   const suffix = projectId ? `?project=${projectId}` : '';
 

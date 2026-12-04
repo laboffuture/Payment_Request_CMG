@@ -20,6 +20,7 @@ import{csv,useAsync}from"./workforce-store";
 import{Pager}from"./WorkforceShared";
 import Attachments from"./Attachments";
 import{PRE_AUDIT_AREAS}from"../lib/pre-audit-areas";
+import{useRemembered}from"../lib/remembered";
 const AREAS:readonly string[]=PRE_AUDIT_AREAS;
 /* The Area/Process list as the server keeps it: the fixed areas plus what the Audit Head added. */
 const loadAreas=()=>fetch("/api/audit/areas").then(r=>r.ok?r.json():{areas:AREAS}) as Promise<{areas:string[]}>;
@@ -50,14 +51,14 @@ type Catalogue={tasks:{entity:string;title:string}[]};
 export default function PreAuditDesk({role,departments,userName,userEmail,flash,changed}:{role:string;departments:string[];
   userName:string;userEmail:string;flash:(m:string)=>void;changed?:()=>void}){
   const head=HEAD_ROLES.includes(role);
-  const[tab,setTab]=useState<Status>("Reported");
+  const[tab,setTab]=useRemembered<Status>("pay.preAudit.tab","Reported");
   const[version,setVersion]=useState(0);
   const reload=()=>{setVersion(v=>v+1);changed?.()};
 
-  const[raw,setRaw]=useState(""),[q,setQ]=useState("");
-  const[auditor,setAuditor]=useState(""),[project,setProject]=useState(""),[vertical,setVertical]=useState(""),[dept,setDept]=useState("");
-  const[from,setFrom]=useState(""),[to,setTo]=useState(""),[offset,setOffset]=useState(0);
-  useEffect(()=>{const t=setTimeout(()=>{setQ(raw);setOffset(0)},300);return()=>clearTimeout(t)},[raw]);
+  const[raw,setRaw]=useRemembered("pay.preAudit.raw",""),[q,setQ]=useRemembered("pay.preAudit.q","");
+  const[auditor,setAuditor]=useRemembered("pay.preAudit.auditor",""),[project,setProject]=useRemembered("pay.preAudit.project",""),[vertical,setVertical]=useRemembered("pay.preAudit.vertical",""),[dept,setDept]=useRemembered("pay.preAudit.dept","");
+  const[from,setFrom]=useRemembered("pay.preAudit.from",""),[to,setTo]=useRemembered("pay.preAudit.to",""),[offset,setOffset]=useRemembered("pay.preAudit.offset",0);
+  useEffect(()=>{if(raw===q)return;const t=setTimeout(()=>{setQ(raw);setOffset(0)},300);return()=>clearTimeout(t)},[raw,q]);
   const filters={kind:"Pre-Audit",q,assignedTo:auditor,project,entity:vertical,department:dept,from,to};
   const list=useAsync(()=>auditTasksApi.load({...filters,status:tab,limit:LIMIT,offset}),
     [tab,q,auditor,project,vertical,dept,from,to,offset,version]);

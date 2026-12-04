@@ -10,6 +10,7 @@ import type{BatchPayment,Consolidation,Group}from"../lib/consolidation";
 import{useBudgets}from"./JobBudget";
 import{inr,short}from"../lib/budget";
 import type{JobBudget}from"../lib/budget";
+import{useRemembered}from"../lib/remembered";
 
 /* Consolidated payments: the batches accounts, audit, finance and the administrator have
    made by ticking payment requests on the register. Each batch has a summary on screen and a
@@ -34,7 +35,7 @@ async function send(method:string,body?:unknown,query=""){
 const when=(iso:string)=>iso?new Date(iso).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"";
 
 export default function ConsolidatedPayments({flash,open}:{flash:(m:string)=>void;open?:(id:number)=>void}){
-  const[data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[pick,setPick]=useState(""),[q,setQ]=useState("");
+  const[data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[pick,setPick]=useState(""),[q,setQ]=useRemembered("pay.consolidated.q","");
   const load=useCallback(()=>loadConsolidations().then(d=>{setData(d);setError("")})
     .catch(e=>setError(e instanceof Error?e.message:"Could not load")),[]);
   useEffect(()=>{load()},[load]);

@@ -16,6 +16,7 @@ import{Empty,ErrorBlock,Loading}from"./WorkforceShared";
 import Attachments from"./Attachments";
 import{ACCOUNTS_ROLES,COLLECTION_STATUSES,FOLLOW_UP_METHODS,STAGES,STEP_LABEL,isCollected,isVerified,mayLog,mayVerify,stageIndex}from"../lib/collection-stages";
 import{stamp}from"../lib/stamp";
+import{useRemembered}from"../lib/remembered";
 
 type Props={role:string;userEmail?:string;flash?:(m:string)=>void};
 
@@ -23,7 +24,7 @@ const money=(n:number,c:string)=>`${c} ${(n||0).toLocaleString("en-GB",{minimumF
 const day=(v:string)=>v?new Date(v.length===10?`${v}T00:00:00`:v).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"—";
 
 export default function DebtCollection({role,userEmail="",flash}:Props){
-  const[stage,setStage]=useState("All stages"),[q,setQ]=useState(""),[open,setOpen]=useState<Collection|null>(null),
+  const[stage,setStage]=useRemembered("pay.debt.stage","All stages"),[q,setQ]=useRemembered("pay.debt.q",""),[open,setOpen]=useState<Collection|null>(null),
     [adding,setAdding]=useState(false),[version,setVersion]=useState(0);
   const reload=()=>setVersion(v=>v+1);
   const{data,loading,error}=useAsync(()=>collectionApi.load(),[version]);

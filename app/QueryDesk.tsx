@@ -4,14 +4,15 @@ import{MessageSquareWarning,Search}from"lucide-react";
 import{csv,queryStatuses,stamp,statusTone,useAsync,useWorkforce}from"./workforce-store";
 import type{Query}from"./workforce-store";
 import{Empty,ErrorBlock,Loading,Pager,QueryEditor}from"./WorkforceShared";
+import{useRemembered}from"../lib/remembered";
 
 const LIMIT=25;
 
 export default function QueryDesk({openProfile,flash}:{openProfile:(id:string)=>void;flash:(m:string)=>void}){
   const wf=useWorkforce();
   const [raw,setRaw]=useState("");
-  const [q,setQ]=useState("");
-  const [status,setStatus]=useState("");
+  const [q,setQ]=useRemembered("pay.queries.q","");
+  const [status,setStatus]=useRemembered("pay.queries.status","");
   const [offset,setOffset]=useState(0);
   const [edit,setEdit]=useState<{query:Partial<Query>;isNew:boolean}|null>(null);
   useEffect(()=>{const t=setTimeout(()=>{setQ(raw);setOffset(0)},300);return()=>clearTimeout(t)},[raw]);

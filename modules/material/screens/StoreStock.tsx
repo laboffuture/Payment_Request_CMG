@@ -14,6 +14,7 @@ import { fmtDate, qty } from '@mm/lib/format';
 import { unitsOf, useReference } from '@mm/lib/reference';
 import { ItemSearchSelect } from '@mm/components/ItemSearchSelect';
 import { useSession } from '@mm/lib/session';
+import { useRemembered } from '@/lib/remembered';
 
 /**
  * Store Stock: the register of what the main store holds, entered by hand by the
@@ -61,8 +62,8 @@ const formOf = (r: StoreStockDto): Form => ({
 });
 
 export default function StoreStockPage() {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
+  const [search, setSearch] = useRemembered('mm.storeStock.search', '');
+  const [category, setCategory] = useRemembered('mm.storeStock.category', '');
   // null = closed; 'new' = adding; a row = editing that row
   const [editing, setEditing] = useState<StoreStockDto | 'new' | null>(null);
   const [removing, setRemoving] = useState<StoreStockDto | null>(null);

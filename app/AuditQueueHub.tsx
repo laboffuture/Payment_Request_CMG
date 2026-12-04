@@ -4,6 +4,7 @@ import type { AuditTask } from "./page";
 import { TaskBlock } from "./AuditTaskQueue";
 import ScheduledPayments from "./ScheduledPayments";
 import { batchesApi } from "./audit-api";
+import{useRemembered}from"../lib/remembered";
 export default function AuditQueueHub({
   payments,
   tasks,
@@ -14,7 +15,7 @@ export default function AuditQueueHub({
   openPayment: (p: any) => void;
   accept: (id: string) => void;
 }) {
-  const [tab, setTab] = useState<"audit" | "scheduled">("audit"),
+  const [tab, setTab] = useRemembered<"audit" | "scheduled">("pay.auditHub.tab","audit"),
     [scheduledCount, setScheduledCount] = useState(0),
     payAvailable = payments.filter((p) => p.status === "Pre-Audit Queue"),
     payMine = payments.filter((p) => p.status === "Audit Accepted");

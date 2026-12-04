@@ -6,6 +6,7 @@ import{useMemo,useState}from"react";import type{AuditTask}from"./page";
 import{useAsync,useWorkforce}from"./workforce-store";
 import{useOptions}from"./options-store";
 import type{Employee}from"./workforce-store";
+import{useRemembered}from"../lib/remembered";
 /* Pre-audit tasks have a screen of their own (PreAuditDesk): auditors take them from an
    open pool there. This one serves the other audit queues and meetings. */
 /* Tasks, tokens and training had screens of their own. They are raised on the meeting
@@ -20,7 +21,7 @@ const RECURRING=["Daily","Weekly","Monthly"];
 const WEEKDAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 type Tab="Queue"|"Accepted & In Progress"|"Completed";
 export default function AuditTaskQueue({title,kind,tasks,role,accept,update,create,companies=[]}:{companies?:{id:string;name:string}[];create?:(t:{title:string;department:string;companyId:string;due:string;notes:string;attendees?:string;extra?:string;kind?:string;frequency?:string;recurDay?:string;recurUntil?:string;category?:string;entity?:string;dueRule?:string;catalogueId?:string;assignedTo?:string;status?:string})=>Promise<void>|void;title:string;kind:AuditTask["kind"];tasks:AuditTask[];role:string;accept:(id:string)=>void;update:(id:string,status:AuditTask["status"])=>void}){
-  const[tab,setTab]=useState<Tab>("Queue"),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[form,setForm]=useState({title:"",department:"",companyId:"",due:"",notes:"",kind:"Meeting",frequency:"One time",recurDay:"",recurUntil:""}),[guests,setGuests]=useState<{id:string;name:string}[]>([]),[term,setTerm]=useState(""),[search,setSearch]=useState(""),[dept,setDept]=useState("All departments"),[entity,setEntity]=useState("All companies");const wf=useWorkforce();
+  const[tab,setTab]=useRemembered<Tab>(`pay.tasks.${kind}.tab`,"Queue"),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[form,setForm]=useState({title:"",department:"",companyId:"",due:"",notes:"",kind:"Meeting",frequency:"One time",recurDay:"",recurUntil:""}),[guests,setGuests]=useState<{id:string;name:string}[]>([]),[term,setTerm]=useState(""),[search,setSearch]=useRemembered(`pay.tasks.${kind}.search`,""),[dept,setDept]=useRemembered(`pay.tasks.${kind}.dept`,"All departments"),[entity,setEntity]=useRemembered(`pay.tasks.${kind}.entity`,"All companies");const wf=useWorkforce();
   const frequencies=useOptions("audittask.frequency",FREQUENCY_FALLBACK);
   const xFields=useExtraFields("audittask");
   const[xVals,setXVals]=useState<Record<string,string>>({});

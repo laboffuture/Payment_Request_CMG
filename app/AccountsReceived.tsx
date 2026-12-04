@@ -28,6 +28,7 @@ import PlanningProcurement from"./PlanningProcurement";
 import CompletionBilling from"./CompletionBilling";
 import DebtCollection from"./DebtCollection";
 import{RECEIVABLE_ROLES}from"../lib/planning-stages";
+import{useRemembered}from"../lib/remembered";
 
 type Props={role:string;userEmail?:string;companies?:{id:string;name:string}[];flash?:(m:string)=>void};
 
@@ -78,7 +79,7 @@ export default function AccountsReceived(props:Props){
   </div>}
 
 function JobNotification({role,companies=[],flash}:Props){
-  const[stage,setStage]=useState<string>("All stages"),[q,setQ]=useState(""),
+  const[stage,setStage]=useRemembered<string>("pay.jobNotification.stage","All stages"),[q,setQ]=useRemembered("pay.jobNotification.q",""),
     [open,setOpen]=useState<Receivable|null>(null),[form,setForm]=useState(false),
     /* Bumped after every write. The register is the server's copy, so a move is
        followed by a re-read rather than by patching the row in two places. */

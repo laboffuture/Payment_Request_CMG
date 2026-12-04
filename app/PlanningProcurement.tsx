@@ -20,6 +20,7 @@ import{ACCOUNTS_ROLES,ACTION_LABEL,BOM_UNITS,MATERIAL_CATEGORIES,NEEDS_APPROVAL,
   bomFigures,isVerified,mayAct,stageIndex}
   from"../lib/planning-stages";
 import type{Stage}from"../lib/planning-stages";
+import{useRemembered}from"../lib/remembered";
 
 type Props={role:string;userEmail?:string;flash?:(m:string)=>void};
 
@@ -28,7 +29,7 @@ const day=(v:string)=>v?new Date(v).toLocaleDateString("en-GB",{day:"numeric",mo
 const same=(a?:string,b?:string)=>!!a&&!!b&&a.trim().toLowerCase()===b.trim().toLowerCase();
 
 export default function PlanningProcurement({role,userEmail="",flash}:Props){
-  const[stage,setStage]=useState("All stages"),[q,setQ]=useState(""),
+  const[stage,setStage]=useRemembered("pay.planning.stage","All stages"),[q,setQ]=useRemembered("pay.planning.q",""),
     [open,setOpen]=useState<Plan|null>(null),[starting,setStarting]=useState(false),[version,setVersion]=useState(0);
   const reload=()=>setVersion(v=>v+1);
   const canStart=ACCOUNTS_ROLES.includes(role);

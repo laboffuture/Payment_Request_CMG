@@ -4,6 +4,7 @@ import{Pencil,Plus,Search,Trash2}from"lucide-react";
 import{csv,useAsync,useWorkforce}from"./workforce-store";
 import type{Employee}from"./workforce-store";
 import{Avatar,EmployeeEditor,Empty,ErrorBlock,Loading,Pager}from"./WorkforceShared";
+import{useRemembered}from"../lib/remembered";
 
 const LIMIT=25;
 
@@ -11,8 +12,8 @@ export default function EmployeeDirectory({openProfile,flash,readOnly}:{readOnly
   openProfile:(id:string)=>void;flash:(m:string)=>void}){
   const wf=useWorkforce();
   const [raw,setRaw]=useState("");
-  const [q,setQ]=useState("");
-  const [deptFilter,setDeptFilter]=useState("");
+  const [q,setQ]=useRemembered("pay.employees.q","");
+  const [deptFilter,setDeptFilter]=useRemembered("pay.employees.deptFilter","");
   const [activeOnly,setActiveOnly]=useState(false);
   const [offset,setOffset]=useState(0);
   const [edit,setEdit]=useState<Partial<Employee>|null>(null);

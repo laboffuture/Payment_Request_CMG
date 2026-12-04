@@ -8,6 +8,7 @@ import{paymentReport}from"../lib/payment-report";
 import type{ReportRow}from"../lib/payment-report";
 import{Pager}from"./WorkforceShared";
 import{STAGES,isFinished,stageIndex}from"../lib/payment-stages";
+import{useRemembered}from"../lib/remembered";
 
 /* The requestor's own view. It carries the same columns as the accounts and audit queue
    so a request reads the same wherever it is seen - except the next action, which is an
@@ -39,8 +40,8 @@ export default function RequestorWorkspace({rows,open,create,scope="own"}:{rows:
   /* A department head is shown his department's requests, so the headings cannot keep
      saying "my" and "your" over other people's work. */
   const dept=scope==="department";
-  const[offset,setOffset]=useState(0),[term,setTerm]=useState("");
-  const[from,setFrom]=useState(""),[to,setTo]=useState("");
+  const[offset,setOffset]=useRemembered(`pay.requests.${scope}.offset`,0),[term,setTerm]=useRemembered(`pay.requests.${scope}.term`,"");
+  const[from,setFrom]=useRemembered(`pay.requests.${scope}.from`,""),[to,setTo]=useRemembered(`pay.requests.${scope}.to`,"");
   const q=term.trim().toLowerCase();
   const dated=!!(from||to);
   /* The vendor is what the search is for, but somebody hunting "the ABC one" may just as

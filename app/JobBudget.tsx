@@ -4,6 +4,7 @@ import{AlertTriangle,Download,Search,Wallet,X}from"lucide-react";
 import{csv}from"./workforce-store";
 import{BUDGET_CURRENCY,inr,jobKey,short,stateOf}from"../lib/budget";
 import type{JobBudget}from"../lib/budget";
+import{useRemembered}from"../lib/remembered";
 
 /* Job budgets on screen: the box on the payment form and the request panel, the badge on
    the queues, the overview, and the administrator's editor under Settings. One copy of the
@@ -66,8 +67,9 @@ export function BudgetBadge({code}:{code?:string}){
   return <span className={`badge ${j.state==="over"?"red":"amber"} jb-badge`} title={`${j.code}: spent ${inr(j.spent)} of ${inr(j.budget)}`}>
     {j.state==="over"?"Overspent":"Near budget"}</span>}
 
-function useFiltered(jobs:JobBudget[],extra?:(rows:JobBudget[])=>React.ReactNode){
-  const[q,setQ]=useState(""),[only,setOnly]=useState("all");
+/* `list` names the list, so the budgets view and the editor keep their own filters. */
+function useFiltered(list:string,jobs:JobBudget[],extra?:(rows:JobBudget[])=>React.ReactNode){
+  const[q,setQ]=useRemembered(`pay.jobBudget.${list}.q`,""),[only,setOnly]=useRemembered(`pay.jobBudget.${list}.only`,"all");
   const rows=jobs.filter(j=>(only==="all"||j.state===only)&&(!q.trim()||[j.code,j.project,j.location].some(x=>x.toLowerCase().includes(q.trim().toLowerCase()))))
     .sort((a,b)=>({over:0,near:1,ok:2}[a.state]-{over:0,near:1,ok:2}[b.state])||b.spent-a.spent);
   const tools=<div className="jb-tools"><label><Search/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search code, project or location"/></label>
@@ -101,7 +103,7 @@ const downloadBudgets=(rows:JobBudget[])=>csv([
 export function ProjectBudgets({close}:{close:()=>void}){
   const{data}=useBudgets();
   useEffect(()=>{refreshBudgets()},[]);
-  const{rows,tools}=useFiltered(data?.jobs||[],shown=><button className="jb-export" disabled={!shown.length} onClick={()=>downloadBudgets(shown)}
+  const{rows,tools}=useFiltered("budgets",data?.jobs||[],shown=><button className="jb-export" disabled={!shown.length} onClick={()=>downloadBudgets(shown)}
     title={shown.length?`Download these ${shown.length} jobs to open in Excel`:"No jobs to download"}><Download/>Download Excel</button>);
   return <><button className="overlay" aria-label="Close" onClick={close}/><section className="modal jb-modal">
     <header><div><small>INR · REQUESTED = EVERY REQUEST BOOKED TO THE JOB EXCEPT REJECTED</small><h2>Project budgets</h2></div><button onClick={close}><X/></button></header>
@@ -115,7 +117,7 @@ export function JobBudgetEditor(){
   const{data}=useBudgets();
   const[edit,setEdit]=useState<Record<string,string>>({}),[busy,setBusy]=useState(""),[note,setNote]=useState("");
   useEffect(()=>{refreshBudgets()},[]);
-  const{rows,tools}=useFiltered(data?.jobs||[]);
+  const{rows,tools}=useFiltered("editor",data?.jobs||[]);
   const save=async(j:JobBudget,reset=false)=>{setBusy(j.code);setNote("");
     try{const r=await fetch("/api/budgets",{method:"PATCH",headers:{"content-type":"application/json"},
         body:JSON.stringify(reset?{code:j.code,reset:true}:{code:j.code,budget:edit[j.code]})});
