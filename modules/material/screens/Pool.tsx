@@ -269,6 +269,12 @@ export default function PoolPage() {
       ),
     },
     {
+      // the day QS approved the MR (the PM's, when it skipped QS), India time
+      key: 'approved',
+      header: 'MR approved',
+      render: (r) => <span className="whitespace-nowrap">{fmtDate(r.approvedDate)}</span>,
+    },
+    {
       key: 'status',
       header: 'Status',
       render: (r) => <Chip spec={chipFor(MATERIAL_ST, r.status)} />,
