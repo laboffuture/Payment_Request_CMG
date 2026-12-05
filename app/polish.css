@@ -343,3 +343,21 @@ td small .badge{vertical-align:middle}
 .mm .mm-status-pick.on b{color:#fff}
 /* two columns on a wide screen (MR items) */
 @media(min-width:1280px){.mm .grid.xl\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Audit Trail */
+.audit-trail .at-downloads{display:inline-flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.audit-trail .at-downloads button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--line,#dfe3ea);border-radius:10px;background:#fff;font-weight:700;font-size:12.5px;color:#1f2a3d;cursor:pointer}
+.audit-trail .at-downloads button:disabled{opacity:.5;cursor:default}
+.audit-trail .at-downloads svg{width:14px;height:14px}
+.audit-trail .at-about{margin:0;padding:4px 18px 10px;font-size:12.5px;color:#667085}
+.audit-trail .at-about b{color:#1f2a3d}
+.audit-trail .at-table td{vertical-align:top}
+.audit-trail .at-table td small{display:block;color:#667085;font-size:11.5px;margin-top:2px}
+.audit-trail .at-when{white-space:nowrap;color:#475467}
+.audit-trail .at-change{max-width:420px;overflow-wrap:anywhere}
+.audit-trail .at-change svg{width:13px;height:13px;margin:0 6px;vertical-align:-2px;color:#98a2b3}
+.audit-trail .at-before{color:#98a2b3;text-decoration:line-through}
+.audit-trail .at-none{color:#98a2b3}
+.audit-trail tr.at-opens{cursor:pointer}
+.audit-trail tr.at-opens:hover td{background:#f6f8fb}
+@media(max-width:760px){.audit-trail .at-downloads{margin-left:0}.audit-trail .at-change{max-width:none}}

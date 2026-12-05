@@ -1,7 +1,7 @@
 "use client";
 import MultiSelect from"./MultiSelect";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Store,Bell,AlertTriangle,Building2,CalendarClock,CalendarDays,CheckCircle2,ChevronDown,Layers,CircleDollarSign,ClipboardCheck,FileBarChart,FileText,History,Import,LayoutDashboard,LogOut,Menu,MessageSquareText,Plus,ReceiptText,Search,Settings,ShieldCheck,SlidersHorizontal,Users,X,GraduationCap,Upload} from "lucide-react";
+import {ScrollText,Store,Bell,AlertTriangle,Building2,CalendarClock,CalendarDays,CheckCircle2,ChevronDown,Layers,CircleDollarSign,ClipboardCheck,FileBarChart,FileText,History,Import,LayoutDashboard,LogOut,Menu,MessageSquareText,Plus,ReceiptText,Search,Settings,ShieldCheck,SlidersHorizontal,Users,X,GraduationCap,Upload} from "lucide-react";
 import PaymentDetail from "./PaymentDetail";
 import{matchesPayment}from"../lib/payment-search";
 import FilePicker from "./FilePicker";
@@ -22,6 +22,7 @@ import ConsolidatedPayments from "./ConsolidatedPayments";
 import{BudgetBox,refreshBudgets}from"./JobBudget";
 import ObservationDesk from "./ObservationDesk";
 import PreAuditDesk from "./PreAuditDesk";
+import AuditTrail from "./AuditTrail";
 import SettingsDesk from "./SettingsDesk";
 import{ExtraFields,packExtra,refreshFields,useExtraFields}from"./ExtraFields";
 import{FIELD_ORDER,labelFor,ruleFor,fieldsFor,choicesFor,isExpenseSubmission}from"../lib/payment-fields";
@@ -39,6 +40,7 @@ import {EmployeeProfile} from "./EmployeeProfile";
 import {WorkforceReports} from "./WorkforceReports";
 import {auditTasksApi,companiesApi} from "./audit-api";
 import {MaterialProvider,MaterialScreen} from "../modules/material/MaterialApp";
+import {materialHref} from "../modules/material/lib/nav";
 import {MaterialLanding,MaterialSideNav,MaterialTitle} from "../modules/material/ShellParts";
 import {hasPaymentAccess,isPaymentRole,materialCodeFor} from "../lib/roles";
 import ResponsiveTables from "./ResponsiveTables";
@@ -46,7 +48,7 @@ import BrandLockup from "./BrandLockup";
 import{clearRemembered,useRemembered}from"../lib/remembered";
 type Payment={paidAmount?:number;deptPriority?:string;deptPriorityBy?:string;deptPriorityAt?:string;createdAt?:string;tds?:string;nature?:string;poNumber?:string;resubmitNote?:string;resubmittedAt?:string;rejectionNote?:string;rejectedBy?:string;rejectedAt?:string;raisedBy?:string;id:number;requestNo:string;company:string;vendor:string;amount:number;currency:string;due:string;urgency:string;status:string;owner:string;department:string};
 export type AuditTask={ref?:string;remarks?:string;category?:string;entity?:string;dueRule?:string;frequency?:string;recurDay?:string;recurUntil?:string;seriesId?:string;attendees?:string;id:string;title:string;company:string;department:string;kind:"Pre-Audit"|"Post-Audit"|"Meeting"|"Special Audit"|"Task"|"Token"|"Training";status:"Available"|"Accepted"|"In Progress"|"Observation Submitted"|"Response Received"|"Completed"|"Reported"|"Rejected"|"In progress";due?:string;assignedTo?:string;plannedStart?:string;plannedEnd?:string;notes?:string;dataProvider?:string};
-type Module="material"|"dashboard"|"requests"|"payments"|"consolidated"|"scheduled"|"accountsreceived"|"preaudit"|"postaudit"|"specialaudit"|"observations"|"meetings"|"reports"|"companies"|"settings"|"users"|"imports"|"organisation"|"employees"|"vendors";
+type Module="material"|"dashboard"|"requests"|"payments"|"consolidated"|"scheduled"|"accountsreceived"|"preaudit"|"postaudit"|"specialaudit"|"observations"|"meetings"|"reports"|"companies"|"settings"|"users"|"imports"|"organisation"|"employees"|"vendors"|"audittrail";
 const seed:Payment[]=[];
 const auditSeed:AuditTask[]=[];
 const specialAuditSeed:AuditTask[]=[];
@@ -72,6 +74,8 @@ const nav:{id:Module;label:string;icon:any}[]=([
   // below here: reference and setup, reached far less often
   ["observations","Observations register",MessageSquareText],
   ["reports","Report centre",FileBarChart],
+  // the Administrator and the Audit Head only - both get every screen in the access list below
+  ["audittrail","Audit Trail",ScrollText],
   ["companies","Companies",Building2],
   ["users","Users & access",Users],
   ["imports","Import centre",Import],
@@ -322,6 +326,7 @@ export default function Home(){
  {active==="scheduled"&&<ScheduledPayments role={role} flash={flash}/>}
  {active==="accountsreceived"&&<AccountsReceived role={role} userEmail={userEmail} companies={companies} flash={flash}/>}
  {active==="vendors"&&<VendorMaster flash={flash}/>}
+ {active==="audittrail"&&<AuditTrail openPayment={id=>{const p=payments.find(x=>x.id===id);if(p)openRequest(p);else flash("That request is not in your current list - it may have been deleted or belongs to another company.")}} openMaterial={matCode?path=>{window.location.hash=materialHref(path);setActive("material")}:undefined}/>}
   {active==="preaudit"&&<PreAuditDesk role={role} departments={departments} userName={userName} userEmail={userEmail} flash={flash} changed={loadAuditTasks}/>} 
  {active==="postaudit"&&<AuditTaskQueue title="Post-audit tasks" kind="Post-Audit" companies={companies} create={(t)=>createAuditTask("Post-Audit",t)} tasks={auditTasks} role={role} accept={acceptAuditTask} update={updateAuditTask}/>} 
  {active==="specialaudit"&&<AuditTaskQueue title="Special audit tasks" kind="Special Audit" companies={companies} create={(t)=>createAuditTask("Special Audit",t)} tasks={auditTasks} role={role} accept={acceptAuditTask} update={updateAuditTask}/>} 

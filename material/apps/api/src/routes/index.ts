@@ -11,6 +11,7 @@ import { mrRouter } from './mr.routes.js';
 import { procurementRouter } from './procurement.routes.js';
 import { storeRouter } from './store.routes.js';
 import { storeStockRouter } from './storeStock.routes.js';
+import { auditTrailRouter } from './auditTrail.routes.js';
 import { readSyncStamp } from '../lib/sync.js';
 import { inventory, itemLedger } from '../services/inventory.service.js';
 import { listItems } from '../services/item.service.js';
@@ -37,6 +38,7 @@ apiRouter.use(mrRouter);
 apiRouter.use(procurementRouter);
 apiRouter.use(storeRouter);
 apiRouter.use(storeStockRouter);
+apiRouter.use(auditTrailRouter);
 
 // ---------------------------------------------------------------------------
 // Live refresh (§9)
