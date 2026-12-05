@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from '@mm/lib/nav';
 import { useQuery } from '@tanstack/react-query';
 import {
-  earliestRequiredDate,
+  earliestRequiredDateFor,
   BOQ_ACCEPT,
   MAX_BOQ_BYTES,
   MAX_BOQ_FILES,
@@ -108,6 +108,8 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
   // place, never submitted - the MR stays where it is in the flow.
   // QS may do the same at any stage.
   const adminEdit = (me.role === 'ADMIN' || me.role === 'QS') && !!existing && existing.status !== 'DRAFT';
+  // A sent-back MR keeps the date it was first asked for: its 5 days count from its submission.
+  const earliest = earliestRequiredDateFor(existing?.status === 'SENT_BACK' ? existing.submittedAt : null);
 
   // What the request is for - chosen first; the process is the same for each.
   const [requestType, setRequestType] = useState<RequestType | ''>(existing?.requestType ?? '');
@@ -275,8 +277,8 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
     if (!projectId) return toast(MSG.mrNoProject);
     if (isSubmit || adminEdit) {
       if (!requiredDate) return toast(MSG.mrNoDate);
-      if (!adminEdit && requiredDate < earliestRequiredDate()) {
-        return toast(MSG.mrDateTooSoon(earliestRequiredDate()));
+      if (!adminEdit && requiredDate < earliest) {
+        return toast(MSG.mrDateTooSoon(earliest));
       }
       const active = lines.filter((l) => !l.rejected);
       if (!active.length) return toast(MSG.mrNoLines);
@@ -401,7 +403,7 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
               Required date *
               <input
                 type="date"
-                min={earliestRequiredDate()}
+                min={earliest}
                 value={requiredDate}
                 onChange={(e) => setRequiredDate(e.target.value)}
               />
@@ -434,7 +436,7 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
               )}
             </span>
             <span>
-              The date applies to every item, from {fmtDate(earliestRequiredDate())}. Items
+              The date applies to every item, from {fmtDate(earliest)}. Items
               needed on another date go in a separate MR.
             </span>
           </div>

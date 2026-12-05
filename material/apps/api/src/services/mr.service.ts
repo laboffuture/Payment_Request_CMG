@@ -2,7 +2,7 @@ import { Types, type ClientSession } from 'mongoose';
 import { lineCalc, mrNoFor, num, shouldCloseMr, stock } from '@cm/calc';
 import {
   MAX_BOQ_FILES,
-  earliestRequiredDate,
+  earliestRequiredDateFor,
   isBuyer,
   isPettyCash,
   asksDeliverTo,
@@ -616,6 +616,8 @@ export async function getMrsForPrint(
 async function validateMrInput(
   actor: Actor,
   input: UpsertMrInput,
+  /** when a sent-back MR was submitted before - its 5 days count from then */
+  submittedBefore: Date | null = null,
 ): Promise<void> {
   // A Tools & Assets request is always for the tools project, whatever was sent.
   if (input.requestType === 'TOOLS') {
@@ -634,7 +636,7 @@ async function validateMrInput(
 
   // Everything below only applies when the MR is actually being submitted.
   if (!input.requiredDate) throw badRequest(MSG.mrNoDate);
-  const earliest = earliestRequiredDate();
+  const earliest = earliestRequiredDateFor(submittedBefore);
   if (input.requiredDate < earliest) throw badRequest(MSG.mrDateTooSoon(earliest));
 
   const active = input.lines;
@@ -870,7 +872,8 @@ export async function updateMr(
   id: string,
   input: UpsertMrInput,
 ): Promise<MrDto> {
-  await validateMrInput(actor, input);
+  const prior = await Mr.findById(id).select('status submittedAt').lean();
+  await validateMrInput(actor, input, prior?.status === 'SENT_BACK' ? (prior.submittedAt ?? null) : null);
 
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);

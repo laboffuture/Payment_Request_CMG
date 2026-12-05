@@ -17,3 +17,18 @@ export function earliestRequiredDate(from: string = indiaToday()): string {
   d.setUTCDate(d.getUTCDate() + MR_BLOCKED_DAYS + 1);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * The earliest required date for an MR being submitted. A sent-back MR, resubmitted,
+ * counts the 5 days from when it was submitted before - the wait is not started over
+ * because the Project Manager or QS asked for a correction - though it still cannot
+ * ask for a day already past. A new MR (or a draft) counts from today.
+ */
+export function earliestRequiredDateFor(submittedBefore?: string | Date | null): string {
+  const today = indiaToday();
+  if (!submittedBefore) return earliestRequiredDate(today);
+  const at = new Date(submittedBefore);
+  if (Number.isNaN(at.getTime())) return earliestRequiredDate(today);
+  const earliest = earliestRequiredDate(at.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  return earliest > today ? earliest : today;
+}
