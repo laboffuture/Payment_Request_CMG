@@ -453,7 +453,8 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
       (actor.role === 'QS' && po.status === 'QS_VALIDATION') ||
       (actor.role === 'IT' && po.status === 'IT_VALIDATION'),
     canMgmtApprove: actor.role === 'MGMT' && po.status === 'MGMT_APPROVAL',
-    canRevise: isBuyer(actor.role) && ['APPROVED', 'PARTIAL'].includes(po.status),
+    // a received PO too - a rate or terms correction; quantities stay at or above what was received
+    canRevise: isBuyer(actor.role) && ['APPROVED', 'PARTIAL', 'RECEIVED'].includes(po.status),
     canCancel:
       isBuyer(actor.role) &&
       [
@@ -493,7 +494,9 @@ async function assertRowsAvailable(
   poId: string | null,
   lookups: Lookups,
 ): Promise<void> {
-  const world = await loadWorld();
+  // Editing or revising a PO reads closed MRs too: once everything on it has arrived its MRs
+  // close, and the lines already on it must still be found. New lines still need an open MR.
+  const world = await loadWorld({ includeClosed: !!poId });
   const existing = poId
     ? await PoAlloc.find({ poId }).lean()
     : ([] as { mrLineId: unknown; qty: number; _id: unknown }[]);
@@ -521,6 +524,12 @@ async function assertRowsAvailable(
   for (const [mrLineId, qty] of wanted) {
     const line = world.mrLines.find((l) => l.id === mrLineId);
     if (!line) throw badRequest('One of those MR lines no longer exists');
+    if (!ownByLine.has(mrLineId)) {
+      const mr = world.mrs.find((m) => m.id === line.mrId);
+      if (!mr || !['QS_PENDING', 'APPROVED'].includes(mr.status)) {
+        throw badRequest('One of those MR lines no longer exists');
+      }
+    }
 
     const item = line.itemId ? lookups.item(line.itemId) : null;
     const name = item?.name ?? 'Item';
@@ -603,6 +612,15 @@ async function writePoLines(
     ]),
   );
 
+  // Goods already received are tied to the allocation (GRN lines point at its id), so a
+  // revision keeps each MR line's allocation id: deleting and recreating them with new ids
+  // would leave those receipts pointing at nothing.
+  const keptIds = new Map<string, Types.ObjectId[]>();
+  for (const a of await PoAlloc.find({ poId }).select('_id mrLineId').session(session).lean()) {
+    const k = String(a.mrLineId);
+    keptIds.set(k, [...(keptIds.get(k) ?? []), a._id as Types.ObjectId]);
+  }
+
   await PoLine.deleteMany({ poId }, { session });
   await PoAlloc.deleteMany({ poId }, { session });
 
@@ -651,9 +669,11 @@ async function writePoLines(
     taxTotal += (qty * rate * gst) / 100;
 
     for (const row of group) {
+      const keep = keptIds.get(row.mrLineId)?.shift();
       await PoAlloc.create(
         [
           {
+            ...(keep ? { _id: keep } : {}),
             poId,
             poLineId: poLine!._id,
             mrLineId: oid(row.mrLineId),
@@ -875,7 +895,7 @@ export async function revisePo(
 
   const existing = await Po.findById(id).lean();
   if (!existing) throw notFound();
-  if (!['APPROVED', 'PARTIAL'].includes(existing.status)) {
+  if (!['APPROVED', 'PARTIAL', 'RECEIVED'].includes(existing.status)) {
     throw conflict('Only an approved PO can be revised');
   }
   // The vendor is fixed on a revision (the prototype disables the field).
