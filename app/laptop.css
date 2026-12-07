@@ -26,16 +26,16 @@
   /* ------------------------------------------------------------ payment registers
      No fixed minimum: columns take what their content needs and wrap the rest. */
   .shell main table { min-width: 0; }
-  .wb-panel table, .wb-panel table.wb-cols11, .rq-table table, table.wf-wide,
+  .wb-panel table, .wb-panel table.wb-cols12, .rq-table table, table.wf-wide,
   .audit-list table, .user-table table { min-width: 0 !important; }
   .shell main th, .shell main td { padding-left: 9px; padding-right: 9px; }
   .shell main th:first-child, .shell main td:first-child { padding-left: 14px; }
   .shell main th:last-child, .shell main td:last-child { padding-right: 14px; }
-  .rq-table th, .wb-panel table.wb-cols11 th { white-space: normal; }
-  .wb-panel table.wb-cols11 th { letter-spacing: .03em; overflow-wrap: normal; word-break: normal; }
+  .rq-table th, .wb-panel table.wb-cols12 th { white-space: normal; }
+  .wb-panel table.wb-cols12 th { letter-spacing: .03em; overflow-wrap: normal; word-break: normal; }
   table.wf-wide td:first-child { white-space: nowrap; }
   .access-page .user-table td:last-child { min-width: 190px; }
-  .wb-panel table.wb-cols11 th, .wb-panel table.wb-cols11 td { padding-left: 7px; padding-right: 7px; }
+  .wb-panel table.wb-cols12 th, .wb-panel table.wb-cols12 td { padding-left: 7px; padding-right: 7px; }
   .access-page .user-table th, .access-page .user-table td { padding-left: 10px; padding-right: 10px; }
 
   /* ------------------------------------------------------------ what still has to scroll

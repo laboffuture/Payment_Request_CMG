@@ -98,7 +98,7 @@ td .badge:before{width:7px;height:7px}
 }
 @media (min-width:1400px){
   .payment-workbench .wb-panel .table-wrap{overflow:clip visible}
-  .payment-workbench .wb-panel table.wb-cols11{min-width:0}
+  .payment-workbench .wb-panel table.wb-cols12{min-width:0}
   .payment-workbench .wb-panel thead th{position:sticky;top:calc(146px + var(--wb-pin-h,140px));z-index:13;box-shadow:0 1px 0 var(--as-line)}
 }
 
