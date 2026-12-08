@@ -25,6 +25,7 @@ import {
   type PoFileKind,
   type BoqFileDto,
   type PoDetailDto,
+  type PoWorkLineInput,
   type PoRecommendationsDto,
   type PoolRowDto,
   type TaxMode,
@@ -119,6 +120,15 @@ export function PoWizard({
     })),
   });
 
+  // A sub-contractor PO (SUB-...) alone takes work lines procurement types in: no MR, no item.
+  const isSub = existing ? !!existing.isSubPo : rows.length > 0 && rows.every((r) => r.mrNo.startsWith('SUB-'));
+  const [work, setWork] = useState<WorkDraft[]>(
+    (existing?.lines ?? [])
+      .filter((l) => l.work)
+      .map((l) => ({ description: l.itemName, unit: l.unit, qty: String(l.qty), rate: String(l.rate), gstPct: String(l.gstPct) })),
+  );
+  const workLines = isSub ? workLinesOf(work) : [];
+
   // Loading an existing PO replaces whatever the pool put in the draft.
   const savedRows = useQuery({
     queryKey: ['po-rows', existing?.id],
@@ -143,7 +153,7 @@ export function PoWizard({
   // Extra charges: each amount and the tax entered on it, on top of the lines and their tax.
   const charges = chargesOf(form.charges);
   const chargesTotal = Math.round(charges.reduce((sum, c) => sum + c.amount + c.tax, 0) * 100) / 100;
-  const lineTotals = draftTotals(rows, form.taxMode);
+  const lineTotals = addWorkTotals(draftTotals(rows, form.taxMode), workLines, form.taxMode);
   const totals = {
     ...lineTotals,
     chargesTotal,
@@ -169,6 +179,7 @@ export function PoWizard({
     submit,
     rv: existing?.rv,
     ...(revise ? { revisionReason: form.revisionReason } : {}),
+    workLines: workLines.map((w) => ({ ...w, gstPct: form.taxMode === 'NONE' ? 0 : w.gstPct })),
     rows: rows.map((r) => ({
       mrLineId: r.mrLineId,
       qty: r.qty,
@@ -272,6 +283,15 @@ export function PoWizard({
         const tax = Number(charge.tax || 0);
         if (!Number.isFinite(tax) || tax < 0) return toast(`The tax on ${charge.type} cannot be negative`);
       }
+      if (isSub) {
+        for (const [i, w] of work.entries()) {
+          const n = `Added line ${i + 1}`;
+          if (!w.description.trim()) return toast(`${n}: describe the work`);
+          if (!w.unit.trim()) return toast(`${n}: give the unit`);
+          if (!(Number(w.qty) > 0)) return toast(`${n}: give the quantity`);
+          if (!(Number(w.rate) > 0)) return toast(`${n}: give the rate`);
+        }
+      }
       const projects = new Set(rows.map((r) => r.projectCode));
       if (form.deliverTo === 'SITE' && projects.size > 1) {
         return toast(MSG.poDirectOneProjectShort);
@@ -315,6 +335,13 @@ export function PoWizard({
         </div>
       ) : null}
 
+      {existing && !revise && ['PENDING_APPROVAL', 'QS_VALIDATION', 'IT_VALIDATION', 'MGMT_APPROVAL'].includes(existing.status) ? (
+        <div className="warn mb-3">
+          This sub-contractor PO is in approval. Submitting your changes sends it back to the{' '}
+          <b>Procurement Manager</b>, and the approval starts again.
+        </div>
+      ) : null}
+
       <Stepper steps={STEPS} current={step} onStep={goToStep} />
 
       {step === 1 ? (
@@ -347,6 +374,7 @@ export function PoWizard({
           totals={totals}
           currency={currency}
           locked={revise}
+          workLines={isSub ? { work, setWork } : null}
           attachments={attachments}
           onBack={() => setStep(1)}
           onNext={() => goToStep(3)}
@@ -360,6 +388,7 @@ export function PoWizard({
           existing={existing}
           revise={revise}
           rows={rows}
+          workLines={workLines}
           totals={totals}
           currency={currency}
           busy={save.isPending}
@@ -637,6 +666,7 @@ function StepVendorPrices({
   totals,
   currency,
   locked,
+  workLines,
   attachments,
   onBack,
   onNext,
@@ -652,6 +682,8 @@ function StepVendorPrices({
   totals: { subtotal: number; taxTotal: number; total: number; chargesTotal: number };
   currency: string;
   locked: boolean;
+  /** a sub-contractor PO's added work lines, editable here; null on any other PO */
+  workLines: { work: WorkDraft[]; setWork: (next: WorkDraft[]) => void } | null;
   /** the attachment box, placed after the prices and before moving on */
   attachments: ReactNode;
   onBack: () => void;
@@ -957,6 +989,15 @@ function StepVendorPrices({
         </table>
       </div>
 
+      {workLines ? (
+        <WorkLines
+          work={workLines.work}
+          onChange={workLines.setWork}
+          taxMode={form.taxMode}
+          currency={currency}
+        />
+      ) : null}
+
       <ExtraCharges
         charges={form.charges}
         currency={currency}
@@ -1023,6 +1064,7 @@ function StepReview({
   existing,
   revise,
   rows,
+  workLines,
   totals,
   currency,
   busy,
@@ -1035,6 +1077,7 @@ function StepReview({
   existing?: PoDetailDto;
   revise: boolean;
   rows: PoDraftRow[];
+  workLines: PoWorkLineInput[];
   totals: { subtotal: number; taxTotal: number; total: number; chargesTotal: number };
   currency: string;
   busy: boolean;
@@ -1125,7 +1168,22 @@ function StepReview({
             qty: g.qty,
             rate: g.rate,
             gstPct: form.taxMode === 'NONE' ? 0 : g.gstPct,
-          })),
+          })).concat(
+            workLines.map((w, i) => ({
+              id: `work-${i}`,
+              itemId: '',
+              itemCode: '',
+              itemName: w.description,
+              description: '',
+              measurement: '',
+              mrNos: [],
+              unit: w.unit,
+              qty: w.qty,
+              rate: w.rate,
+              gstPct: form.taxMode === 'NONE' ? 0 : w.gstPct,
+              work: true,
+            })),
+          ),
           totals,
           charges: chargesOf(form.charges),
         }}
@@ -1170,6 +1228,171 @@ function StepReview({
   );
 }
 
+
+/** A work line as typed on a sub-contractor PO; the figures stay text until saved. */
+type WorkDraft = { description: string; unit: string; qty: string; rate: string; gstPct: string };
+const blankWork = (): WorkDraft => ({ description: '', unit: 'Nos', qty: '', rate: '', gstPct: String(DEFAULT_PO_GST_PCT) });
+
+/** The work lines as the API takes them: each figure a number, the text trimmed. */
+const workLinesOf = (drafts: WorkDraft[]): PoWorkLineInput[] =>
+  drafts.map((w) => ({
+    description: w.description.trim(),
+    unit: w.unit.trim(),
+    qty: Number(w.qty) || 0,
+    rate: Number(w.rate) || 0,
+    gstPct: Number(w.gstPct) || 0,
+  }));
+
+/** The MR lines' totals with the work lines added in. */
+function addWorkTotals<T extends { subtotal: number; taxTotal: number; total: number }>(
+  base: T,
+  work: PoWorkLineInput[],
+  taxMode: TaxMode,
+): T {
+  let subtotal = base.subtotal;
+  let taxTotal = base.taxTotal;
+  for (const w of work) {
+    const amount = w.qty * w.rate;
+    subtotal += amount;
+    if (taxMode !== 'NONE') taxTotal += (amount * w.gstPct) / 100;
+  }
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return { ...base, subtotal: r(subtotal), taxTotal: r(taxTotal), total: r(subtotal + taxTotal) };
+}
+
+/**
+ * A sub-contractor PO's added work lines: procurement types the work, its unit, quantity,
+ * rate and tax. They print and are approved with the PO; they are not received by GRN.
+ */
+function WorkLines({
+  work,
+  onChange,
+  taxMode,
+  currency,
+}: {
+  work: WorkDraft[];
+  onChange: (next: WorkDraft[]) => void;
+  taxMode: TaxMode;
+  currency: string;
+}) {
+  const patch = (i: number, p: Partial<WorkDraft>) => onChange(work.map((w, j) => (j === i ? { ...w, ...p } : w)));
+  return (
+    <Card className="mt-[10px]">
+      <div className="flex justify-between items-center gap-3 flex-wrap mb-2">
+        <div>
+          <b>Added work lines</b>{' '}
+          <span className="text-mut text-sm">
+            — sub-contractor PO only: work not on an MR. Approved and printed with the PO; not
+            received through a GRN.
+          </span>
+        </div>
+        <Btn small onClick={() => onChange([...work, blankWork()])}>
+          + Add work line
+        </Btn>
+      </div>
+      {work.length ? (
+        <div className="overflow-x-auto">
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Work *</th>
+                <th>Unit *</th>
+                <th>Qty *</th>
+                <th>Rate *</th>
+                <th>Tax %</th>
+                <th className="text-right">Amount incl. tax ({currency})</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {work.map((w, i) => {
+                const amount = (Number(w.qty) || 0) * (Number(w.rate) || 0);
+                const tax = taxMode === 'NONE' ? 0 : (amount * (Number(w.gstPct) || 0)) / 100;
+                return (
+                  <tr key={i}>
+                    <td data-label="Work" className="min-w-[260px]">
+                      <textarea
+                        rows={2}
+                        maxLength={2000}
+                        className="w-full text-sm"
+                        aria-label={`Added line ${i + 1}: work`}
+                        placeholder="e.g. Additional false ceiling work in the kitchen"
+                        value={w.description}
+                        onChange={(e) => patch(i, { description: e.target.value })}
+                      />
+                    </td>
+                    <td data-label="Unit">
+                      <input
+                        className="w-20"
+                        maxLength={20}
+                        list="work-units"
+                        aria-label={`Added line ${i + 1}: unit`}
+                        value={w.unit}
+                        onChange={(e) => patch(i, { unit: e.target.value })}
+                      />
+                    </td>
+                    <td data-label="Qty">
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        inputMode="decimal"
+                        className="w-20"
+                        aria-label={`Added line ${i + 1}: quantity`}
+                        value={w.qty}
+                        onChange={(e) => patch(i, { qty: e.target.value })}
+                      />
+                    </td>
+                    <td data-label="Rate">
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        inputMode="decimal"
+                        className="w-24 font-semibold"
+                        aria-label={`Added line ${i + 1}: rate`}
+                        value={w.rate}
+                        onChange={(e) => patch(i, { rate: e.target.value })}
+                      />
+                    </td>
+                    <td data-label="Tax %">
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        list="tax-rates"
+                        className="w-20"
+                        disabled={taxMode === 'NONE'}
+                        aria-label={`Added line ${i + 1}: tax percent`}
+                        value={w.gstPct}
+                        onChange={(e) => patch(i, { gstPct: e.target.value })}
+                      />
+                    </td>
+                    <td data-label="Amount" className="desk:text-right">
+                      {money(amount + tax)}
+                    </td>
+                    <td data-label="">
+                      <Btn small variant="danger" onClick={() => onChange(work.filter((_, j) => j !== i))}>
+                        Remove
+                      </Btn>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <datalist id="work-units">
+            {['Nos', 'Sqft', 'Sqm', 'Rft', 'Rmt', 'Cft', 'Lot', 'Job', 'Day', 'Kg'].map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
+        </div>
+      ) : (
+        <div className="text-mut text-sm">No added lines - the PO carries the MR lines above.</div>
+      )}
+    </Card>
+  );
+}
 
 /** An extra charge as typed: its amount and the tax on it ('' = none). */
 type ChargeDraft = { type: string; amount: string; tax: string };

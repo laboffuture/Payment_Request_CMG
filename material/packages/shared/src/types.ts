@@ -302,6 +302,8 @@ export interface PoLineDto {
   qty: number;
   rate: number;
   gstPct: number;
+  /** a work line procurement added to a sub-contractor PO: no item, no MR, not received */
+  work?: boolean;
 }
 
 export interface PoAllocDto {
@@ -853,6 +855,8 @@ export interface PoDetailDto extends PoDto {
   canAttach: boolean;
   canDetach: boolean;
   canEdit: boolean;
+  /** a sub-contractor PO (SUB-...): procurement may add work lines and edit it while in approval */
+  isSubPo?: boolean;
   canApprove: boolean;
   /** QS (or the IT Manager for TRG-IT), on a PO the Procurement Manager has passed on */
   canValidate: boolean;

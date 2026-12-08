@@ -25,6 +25,7 @@ import { measurementKey, mrTextKey,
   type PoLineDto,
   type PoListQuery,
   type PoRejectInput,
+  type PoWorkLineInput,
   type PoCancelInput,
   type PoCommentInput,
   type PoValidateInput,
@@ -279,6 +280,21 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
   );
 
   const lineDtos: PoLineDto[] = lines.map((line) => {
+    if (line.work || !line.itemId) {
+      return {
+        id: String(line._id),
+        itemId: '',
+        itemCode: '',
+        itemName: line.description ?? '',
+        description: '',
+        measurement: '',
+        unit: line.unit ?? '',
+        qty: num(line.qty),
+        rate: num(line.rate),
+        gstPct: num(line.gstPct),
+        work: true,
+      };
+    }
     const item = lookups.item(line.itemId)!;
     // the MR's unit; older POs did not store it on the line, so take it from the MR line
     const firstAlloc = allocs.find((a) => String(a.poLineId) === String(line._id));
@@ -447,7 +463,10 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
     files: isVendor ? [] : poFilesOf(po),
     canAttach: mayAttach(actor, po.status),
     canDetach: mayDetach(actor, po.status),
-    canEdit: isBuyer(actor.role) && ['DRAFT', 'REJECTED'].includes(po.status),
+    canEdit:
+      isBuyer(actor.role) &&
+      (isSubPoNo(po.no) ? SUB_EDITABLE : ['DRAFT', 'REJECTED']).includes(po.status),
+    isSubPo: isSubPoNo(po.no),
     canApprove:
       actor.role === 'PROC_MGR' && po.status === 'PENDING_APPROVAL' && !isOwnPo,
     canValidate:
@@ -582,6 +601,8 @@ async function writePoLines(
   rows: (Omit<UpsertPoInput['rows'][number], 'description'> & { description?: string })[],
   taxMode: string,
   session: ClientSession,
+  /** a sub-contractor PO's added work lines: no item, no MR, so no allocation either */
+  workLines: PoWorkLineInput[] = [],
 ): Promise<WriteLinesResult> {
   const mrLines = await MrLine.find({ _id: { $in: rows.map((r) => oid(r.mrLineId)) } })
     .select('itemId mrId measurement unit description')
@@ -687,8 +708,26 @@ async function writePoLines(
     }
   }
 
+  for (const work of workLines) {
+    const gst = taxMode === 'NONE' ? 0 : num(work.gstPct);
+    const qty = num(work.qty);
+    const rate = num(work.rate);
+    await PoLine.create(
+      [{ poId, itemId: null, work: true, qty, rate, gstPct: gst, description: work.description, measurement: '', unit: work.unit }],
+      { session, ordered: true },
+    );
+    subtotal += qty * rate;
+    taxTotal += (qty * rate * gst) / 100;
+  }
+
   return { subtotal: r2(subtotal), taxTotal: r2(taxTotal), total: r2(subtotal + taxTotal) };
 }
+
+/** A sub-contractor order: placed only against sub-contractor requests, numbered SUB-. */
+const isSubPoNo = (no: unknown): boolean => /^SUB-/.test(String(no ?? ''));
+/** Where procurement may edit a sub-contractor PO: before approval, including while it is in approval. */
+const SUB_EDITABLE = ['DRAFT', 'REJECTED', 'PENDING_APPROVAL', 'QS_VALIDATION', 'IT_VALIDATION', 'MGMT_APPROVAL'];
+const workLinesOnlyOnSub = 'Work lines can be added to a sub-contractor PO only';
 
 async function validatePoInput(
   input: UpsertPoInput,
@@ -780,7 +819,8 @@ export async function createPo(
       { session, ordered: true },
     );
 
-    const totals = await writePoLines(po!._id, input.rows, input.taxMode, session);
+    if (input.workLines.length && !isSubPoNo(po!.no)) throw badRequest(workLinesOnlyOnSub);
+    const totals = await writePoLines(po!._id, input.rows, input.taxMode, session, input.workLines);
     Object.assign(po!, totals);
     applyCharges(po! as never, totals, input.charges);
     await po!.save({ session });
@@ -840,10 +880,21 @@ export async function updatePo(
   const result = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
-    if (!['DRAFT', 'REJECTED'].includes(po.status)) {
-      throw conflict('Only a draft or rejected PO can be edited');
+    const sub = isSubPoNo(po.no);
+    if (!(sub ? SUB_EDITABLE : ['DRAFT', 'REJECTED']).includes(po.status)) {
+      throw conflict(
+        sub
+          ? 'This PO is approved - use Revise PO to change it'
+          : 'Only a draft or rejected PO can be edited',
+      );
     }
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
+    if (input.workLines.length && !sub) throw badRequest(workLinesOnlyOnSub);
+    // A sub-contractor PO changed while in approval starts its approval again.
+    const inApproval = ['PENDING_APPROVAL', 'QS_VALIDATION', 'IT_VALIDATION', 'MGMT_APPROVAL'].includes(po.status);
+    if (inApproval) {
+      Object.assign(po, { procMgrBy: null, procMgrAt: null, qsBy: null, qsAt: null, qsRemark: '' });
+    }
 
     Object.assign(po, {
       vendorId: oid(input.vendorId),
@@ -861,7 +912,7 @@ export async function updatePo(
       status: input.submit ? 'PENDING_APPROVAL' : 'DRAFT',
     });
 
-    const totals = await writePoLines(po._id, input.rows, input.taxMode, session);
+    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines);
     Object.assign(po, totals);
     applyCharges(po as never, totals, input.charges);
     await po.save({ session });
@@ -872,6 +923,7 @@ export async function updatePo(
       po._id,
       input.submit ? AUDIT.PO_EDITED_SUBMITTED : AUDIT.PO_EDITED,
       actor.id,
+      inApproval ? 'Changed while in approval - approval starts again from the Procurement Manager' : '',
     );
 
     const outbox = input.submit
@@ -945,7 +997,8 @@ export async function revisePo(
       ...(input.currency ? { currency: input.currency } : {}),
     });
 
-    const totals = await writePoLines(po._id, input.rows, input.taxMode, session);
+    if (input.workLines.length && !isSubPoNo(po.no)) throw badRequest(workLinesOnlyOnSub);
+    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines);
     Object.assign(po, totals);
     applyCharges(po as never, totals, input.charges);
     await po.save({ session });
@@ -1196,6 +1249,7 @@ export async function mgmtApprovePo(
     // is now the final one, so a PO that never made it through leaves no mark.
     const lines = await PoLine.find({ poId: po._id }).session(session).lean();
     for (const line of lines) {
+      if (!line.itemId) continue;
       await Item.updateOne(
         { _id: line.itemId },
         { $set: { lastRate: num(line.rate), lastVendorId: po.vendorId } },

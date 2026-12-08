@@ -33,6 +33,20 @@ export const poRowInput = z.object({
 export type PoRowInput = z.infer<typeof poRowInput>;
 
 /**
+ * A line of work procurement adds to a sub-contractor PO (SUB-...) alone: typed out, with no
+ * MR and no item-master entry. It is priced, printed and approved with the PO; it is not
+ * received through a GRN (there is no item to stock).
+ */
+export const poWorkLineInput = z.object({
+  description: z.string().trim().min(1, 'Describe the work on each added line').max(2000),
+  unit: z.string().trim().min(1, 'Give the unit of each added line').max(20),
+  qty: qty.refine((v) => v > 0, { message: 'Give the quantity of each added line' }),
+  rate: money.refine((v) => v > 0, { message: 'Give the rate of each added line' }),
+  gstPct: percent.default(0),
+});
+export type PoWorkLineInput = z.infer<typeof poWorkLineInput>;
+
+/**
  * One extra charge on a PO: its amount, and the tax on it as entered by procurement.
  * Round-off may be negative and carries no tax; a Discount is a minus amount and carries no
  * tax; every other charge is an amount above zero.
@@ -69,6 +83,8 @@ export const upsertPoInput = z.object({
   /** why this vendor without an enquiry */
   reason: z.string().trim().max(200).optional().default(''),
   rows: z.array(poRowInput).min(1, MSG.poNoLines),
+  /** work lines added by procurement - a sub-contractor PO only */
+  workLines: z.array(poWorkLineInput).max(50).optional().default([]),
   /** optional extra charges; each kind at most once */
   charges: z
     .array(poChargeInput)

@@ -129,7 +129,8 @@ export async function loadWorld(opts: WorldOptions = {}): Promise<World> {
   w.poLines = poLines.map((l) => ({
     id: String(l._id),
     poId: String(l.poId),
-    itemId: String(l.itemId),
+    // empty on a sub-contractor PO's added work line, which has no item
+    itemId: l.itemId ? String(l.itemId) : '',
     qty: l.qty,
     rate: l.rate,
     gstPct: l.gstPct,

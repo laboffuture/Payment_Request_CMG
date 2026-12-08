@@ -158,7 +158,10 @@ export const Po = defineModel<IPo>('Po', poSchema);
 /** One line per item, one rate per item (§5). */
 export interface IPoLine extends Timestamped {
   poId: Types.ObjectId;
-  itemId: Types.ObjectId;
+  /** null on a work line procurement added to a sub-contractor PO */
+  itemId: Types.ObjectId | null;
+  /** a work line added to a sub-contractor PO: typed out, no item, no MR, not received */
+  work: boolean;
   qty: number;
   rate: number;
   gstPct: number;
@@ -172,7 +175,8 @@ export interface IPoLine extends Timestamped {
 const poLineSchema = new Schema<IPoLine>(
   {
     poId: refTo('Po'),
-    itemId: refTo('Item'),
+    itemId: optionalRefTo('Item'),
+    work: { type: Boolean, default: false },
     qty: qtyField(),
     rate: moneyField(true),
     gstPct: { type: Number, default: 0, min: 0 },
