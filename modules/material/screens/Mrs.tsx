@@ -22,6 +22,8 @@ const TABS = [
   { value: 'PM_PENDING', label: 'With PM' },
   { value: 'QS_PENDING', label: 'With QS' },
   { value: 'SENT_BACK', label: 'Sent back' },
+  // An item with a query open - QS's to the site engineer, or procurement's to QS.
+  { value: 'QUERIED', label: 'Queried' },
   { value: 'APPROVED', label: 'In progress' },
   { value: 'CLOSED', label: 'Closed' },
   { value: 'REJECTED', label: 'Rejected' },

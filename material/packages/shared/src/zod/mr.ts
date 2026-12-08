@@ -181,6 +181,8 @@ export const MR_LIST_TABS = [
   'APPROVED',
   'CLOSED',
   'REJECTED',
+  /** not a status: an MR with a query open on an item - QS's to the site engineer, or procurement's to QS */
+  'QUERIED',
   'PROC_REVIEW',
   'GRN_PENDING',
   'GRN_POSTED',

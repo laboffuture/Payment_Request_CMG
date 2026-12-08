@@ -206,6 +206,7 @@ function listFilterFor(
   actor: Actor,
   query: MrListQuery,
   firstApprovers: FirstApprovers,
+  queried: Types.ObjectId[] = [],
 ): Record<string, unknown> {
   const filter: Record<string, unknown> = {};
 
@@ -228,6 +229,10 @@ function listFilterFor(
   } else if (query.queue === 'petty') {
     // Procurement: petty cash to review. A site engineer: their own, waiting for a GRN.
     filter.status = actor.role === 'SITE' ? 'GRN_PENDING' : 'PROC_REVIEW';
+  } else if (query.status === 'QUERIED') {
+    // Open MRs with a query waiting on an item; a closed or rejected one has nothing to answer.
+    filter.status = { $nin: ['DRAFT', 'CLOSED', 'REJECTED'] };
+    filter._id = { $in: queried };
   } else if (query.status) {
     filter.status = query.status;
     if (query.status === 'DRAFT') filter.createdBy = oid(actor.id);
@@ -338,11 +343,29 @@ const approverRole = (actor: Actor) =>
 // Reads
 // ---------------------------------------------------------------------------
 
+/**
+ * MRs with a query open on an item: QS asked the site engineer about it (answered by
+ * resubmitting), or procurement asked QS about it from Consolidate MRs (answered by QS).
+ */
+async function queriedMrIds(): Promise<Types.ObjectId[]> {
+  return MrLine.distinct('mrId', {
+    $or: [
+      { qsQuery: { $nin: ['', null] }, lineStatus: { $ne: 'REJECTED' } },
+      { procHold: 'QUERY' },
+    ],
+  });
+}
+
 export async function listMrs(
   actor: Actor,
   query: MrListQuery,
 ): Promise<{ rows: MrDto[]; total: number }> {
-  const filter = listFilterFor(actor, query, await firstApproverProjects());
+  const filter = listFilterFor(
+    actor,
+    query,
+    await firstApproverProjects(),
+    query.status === 'QUERIED' ? await queriedMrIds() : [],
+  );
   // Both approval queues are worked by due date; every other list is newest first.
   const sort: Record<string, 1 | -1> =
     query.queue ? { requiredDate: 1 } : { createdAt: -1 };
