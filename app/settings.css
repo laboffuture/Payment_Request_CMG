@@ -92,16 +92,19 @@
 /* The requestor's list, in the same shape as the queue */
 .rq-table table{min-width:1120px;table-layout:fixed}
 .rq-table th,.rq-table td{overflow-wrap:anywhere}
-.rq-table th:nth-child(1),.rq-table td:nth-child(1){width:11%}
-.rq-table th:nth-child(2),.rq-table td:nth-child(2){width:13%}
-.rq-table th:nth-child(3),.rq-table td:nth-child(3){width:12%}
-.rq-table th:nth-child(4),.rq-table td:nth-child(4){width:9%;text-align:right}
-.rq-table th:nth-child(5),.rq-table td:nth-child(5){width:7%;white-space:nowrap}
-.rq-table th:nth-child(6),.rq-table td:nth-child(6){width:11%}
-.rq-table th:nth-child(7),.rq-table td:nth-child(7){width:13%}
-.rq-table th:nth-child(8),.rq-table td:nth-child(8){width:14%}
-.rq-table th:nth-child(9),.rq-table td:nth-child(9){width:10%}
-.rq-table td:nth-child(3),.rq-table td:nth-child(7){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rq-table th:nth-child(1),.rq-table td:nth-child(1){width:12.5%}
+.rq-table th:nth-child(2),.rq-table td:nth-child(2){width:10%}
+.rq-table th:nth-child(3),.rq-table td:nth-child(3){width:11%}
+.rq-table th:nth-child(4),.rq-table td:nth-child(4){width:10%}   /* project name */
+.rq-table th:nth-child(5),.rq-table td:nth-child(5){width:9%;text-align:right}
+.rq-table th:nth-child(6),.rq-table td:nth-child(6){width:7%;white-space:nowrap}
+.rq-table th:nth-child(7),.rq-table td:nth-child(7){width:10%}
+.rq-table th:nth-child(8),.rq-table td:nth-child(8){width:12%}
+.rq-table th:nth-child(9),.rq-table td:nth-child(9){width:10.5%}
+.rq-table th:nth-child(10),.rq-table td:nth-child(10){width:8%}
+.rq-table td:nth-child(3),.rq-table td:nth-child(8){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the project name wraps to two lines at most; the whole name is on hover */
+.rq-table td.rq-project>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .rq-actor small{display:block;font-size:9px;color:#98a2b3;margin-top:2px}
 
 /* The search strip, shaped like the one on the audit lists so the two screens read the

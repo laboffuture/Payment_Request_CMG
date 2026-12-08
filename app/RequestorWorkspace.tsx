@@ -16,7 +16,7 @@ import{useRemembered}from"../lib/remembered";
 
 type P={deptPriority?:string;deptPriorityBy?:string;id:number;requestNo:string;company:string;vendor:string;amount:number;currency:string;
   due:string;urgency:string;status:string;owner:string;department:string;
-  nature?:string;tds?:string;poNumber?:string;createdAt?:string;
+  nature?:string;tds?:string;poNumber?:string;createdAt?:string;project?:string;
   lastActionBy?:string;lastActionNote?:string;latestRemark?:string;latestRemarkBy?:string;lastActionAt?:string;
   rejectionNote?:string;resubmitNote?:string};
 
@@ -98,13 +98,14 @@ export default function RequestorWorkspace({rows,open,create,scope="own"}:{rows:
         {narrowed&&<button className="rq-clear" onClick={()=>{setTerm("");setFrom("");setTo("");setOffset(0)}}>
           Clear · {found.length} of {rows.length}</button>}</div>
       <div className="table-wrap"><table><thead><tr>
-        <th>REQUEST</th><th>COMPANY / DEPT</th><th>VENDOR</th><th>AMOUNT</th><th>DUE</th>
+        <th>REQUEST</th><th>COMPANY / DEPT</th><th>VENDOR</th><th>PROJECT NAME</th><th>AMOUNT</th><th>DUE</th>
         <th>VERIFIED BY</th><th>REMARKS</th><th>CURRENT STEP</th><th>STATUS TRACKER</th>
       </tr></thead>
       <tbody>{mine.map(p=><tr key={p.id} onClick={()=>open(p)}>
         <td><b>{p.requestNo}</b>{p.deptPriority?<small><span className={`badge ${p.deptPriority.toLowerCase()}`} title={`Priority set by the department head${p.deptPriorityBy?` (${p.deptPriorityBy})`:""}`}>{p.deptPriority}</span></small>:<small>{p.urgency} priority</small>}{p.createdAt&&<small className="req-when" title="Requested on">{stamp(p.createdAt)}</small>}</td>
         <td>{p.company}<small>{p.department}</small></td>
         <td title={p.vendor}>{p.vendor}</td>
+        <td className="rq-project" title={p.project||undefined}>{p.project?<span>{p.project}</span>:"—"}</td>
         <td><b>{p.currency} {p.amount.toLocaleString()}</b></td>
         <td>{p.due}</td>
         <td className="rq-actor">{p.lastActionBy||"—"}

@@ -36,6 +36,12 @@
   table.wf-wide td:first-child { white-space: nowrap; }
   .access-page .user-table td:last-child { min-width: 190px; }
   .wb-panel table.wb-cols12 th, .wb-panel table.wb-cols12 td { padding-left: 7px; padding-right: 7px; }
+  /* The requestor's list, ten columns with the project name: tighter cells, the amount may
+     put its currency above the figure, and the due date drops the wide tracking. */
+  .rq-table th, .rq-table td { padding-left: 7px; padding-right: 7px; }
+  .rq-table td:nth-child(5) b { white-space: normal; }
+  .rq-table td:nth-child(6) { letter-spacing: 0; font-size: 11.5px; }
+  .rq-table td:nth-child(1) b { font-size: 11.5px; letter-spacing: 0; }
   .access-page .user-table th, .access-page .user-table td { padding-left: 10px; padding-right: 10px; }
 
   /* ------------------------------------------------------------ what still has to scroll

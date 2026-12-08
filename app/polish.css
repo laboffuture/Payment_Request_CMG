@@ -131,10 +131,10 @@ th{white-space:nowrap}
 .wb-panel th:nth-child(10),.wb-panel td:nth-child(10){width:13%}
 .wb-panel td:nth-child(1) b{font-size:12px}
 .wb-row-actions .wb-next{white-space:normal;overflow-wrap:normal;word-break:normal;text-align:left;padding:6px 10px!important;min-width:0;flex:1}
-.rq-table table{min-width:1040px}
-.rq-table th:nth-child(5),.rq-table td:nth-child(5){width:9%}
-.rq-table th:nth-child(7),.rq-table td:nth-child(7){width:11%}
-.rq-table td:nth-child(1) b,.rq-table td:nth-child(4) b{white-space:nowrap}
+.rq-table table{min-width:1140px}
+.rq-table th:nth-child(6),.rq-table td:nth-child(6){width:9%}
+.rq-table th:nth-child(8),.rq-table td:nth-child(8){width:11%}
+.rq-table td:nth-child(1) b,.rq-table td:nth-child(5) b{white-space:nowrap}
 
 /* Organisation chart: the initials stay a round badge instead of stretching across the card. */
 .wf-person>.wf-avatar{flex:0 0 auto!important;border-radius:50%}
