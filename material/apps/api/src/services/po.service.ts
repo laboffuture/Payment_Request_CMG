@@ -25,6 +25,7 @@ import { measurementKey, mrTextKey,
   type PoLineDto,
   type PoListQuery,
   type PoRejectInput,
+  type PoCancelInput,
   type PoCommentInput,
   type PoValidateInput,
   type RevisePoInput,
@@ -1353,7 +1354,7 @@ export async function rejectPo(
 }
 
 /** Prototype: A.poCancel — plan decision (d)(4) adds the server-side guard. */
-export async function cancelPo(actor: Actor, id: string): Promise<void> {
+export async function cancelPo(actor: Actor, id: string, input: PoCancelInput): Promise<void> {
   await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
@@ -1374,9 +1375,12 @@ export async function cancelPo(actor: Actor, id: string): Promise<void> {
     if (received) throw conflict(MSG.poCancelHasGrn);
 
     po.status = 'CANCELLED';
+    po.lastComment = input.reason;
+    po.lastCommentBy = oid(actor.id) as never;
+    po.lastCommentRole = actor.role;
     await po.save({ session });
 
-    await writeAudit(session, 'PO', po._id, AUDIT.PO_CANCELLED, actor.id);
+    await writeAudit(session, 'PO', po._id, AUDIT.PO_CANCELLED, actor.id, input.reason);
     await bumpSyncStamp(session);
   });
 }

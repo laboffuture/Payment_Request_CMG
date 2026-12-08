@@ -39,6 +39,9 @@ export default function PoDetailPage() {
   const [comment, setComment] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [validateOpen, setValidateOpen] = useState(false);
+  // Cancelling asks why first; the reason stays on the PO and its history.
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   const po = useQuery({
     queryKey: ['po', id],
@@ -66,9 +69,13 @@ export default function PoDetailPage() {
     () => post(`/pos/${id}/mgmt-reject`, { comment, rv: po.data?.rv }),
     { success: 'PO rejected', invalidate },
   );
-  const cancel = useAction(() => post(`/pos/${id}/cancel`), {
+  const cancel = useAction(() => post(`/pos/${id}/cancel`, { reason: cancelReason.trim() }), {
     success: 'PO cancelled',
     invalidate,
+    onDone: () => {
+      setCancelOpen(false);
+      setCancelReason('');
+    },
   });
   const acknowledge = useAction(() => post(`/vendor/pos/${id}/ack`), {
     success: 'Thank you — the order is acknowledged',
@@ -114,7 +121,7 @@ export default function PoDetailPage() {
                 <Btn onClick={() => router.push(`/pos/${id}/revise`)}>Revise PO</Btn>
               ) : null}
               {data.canCancel ? (
-                <Btn variant="danger" onClick={() => cancel.mutate()}>
+                <Btn variant="danger" onClick={() => setCancelOpen(true)}>
                   Cancel PO
                 </Btn>
               ) : null}
@@ -124,6 +131,40 @@ export default function PoDetailPage() {
 
         <ApprovalChain po={data} />
       </div>
+
+      {cancelOpen ? (
+        <Modal
+          title={`Cancel ${data.displayNo}`}
+          onClose={() => setCancelOpen(false)}
+          footer={
+            <>
+              <Btn onClick={() => setCancelOpen(false)}>Keep the PO</Btn>
+              <Btn
+                variant="danger"
+                disabled={cancel.isPending || cancelReason.trim().length < 3}
+                onClick={() => cancel.mutate(undefined)}
+              >
+                {cancel.isPending ? 'Cancelling…' : 'Cancel PO'}
+              </Btn>
+            </>
+          }
+        >
+          <p className="mt-0 text-sm">
+            The PO is cancelled and its quantities go back to Consolidate MRs, to be ordered
+            again. It stays on record with this reason.
+          </p>
+          <label className="field">
+            Reason for cancelling *
+            <textarea
+              rows={3}
+              maxLength={500}
+              placeholder="e.g. Vendor cannot supply by the required date"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+          </label>
+        </Modal>
+      ) : null}
 
       <PoFiles
         poId={data.id}
@@ -445,6 +486,13 @@ function ApprovalChain({ po }: { po: PoDetailDto }) {
   };
   const current = waitingOn[po.status] ?? -1;
   const stopped = po.status === 'REJECTED' || po.status === 'CANCELLED';
+  // The reason, from the cancellation's own entry on the trail (older cancellations had none).
+  const cancelled =
+    po.status === 'CANCELLED'
+      ? [...(po.trail ?? [])]
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .find((r) => r.action.startsWith('PO cancelled') && r.note.trim())
+      : undefined;
 
   const who = po.lastCommentRole
     ? `${ROLE_NAMES[po.lastCommentRole as Role] ?? po.lastCommentRole}${
@@ -487,6 +535,12 @@ function ApprovalChain({ po }: { po: PoDetailDto }) {
       {po.status === 'REJECTED' && po.lastComment ? (
         <div className="errb mb-3">
           <b>Rejected{who ? ` by ${who}` : ''}:</b> {po.lastComment}
+        </div>
+      ) : null}
+
+      {cancelled ? (
+        <div className="errb mb-3">
+          <b>Cancelled{cancelled.userName ? ` by ${cancelled.userName}` : ''}:</b> {cancelled.note}
         </div>
       ) : null}
 

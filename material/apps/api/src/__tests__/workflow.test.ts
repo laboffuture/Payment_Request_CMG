@@ -435,7 +435,7 @@ describe('approval', () => {
     expect(res.body.error).toBe(MSG.poOwnPo);
 
     // Tidy up so it does not hold quantity out of the pool.
-    await pmgr.post(`/api/pos/${own.body.id}/cancel`).expect(200);
+    await pmgr.post(`/api/pos/${own.body.id}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('the manager approves, which sends the PO to QS to validate', async () => {

@@ -21,6 +21,7 @@ import {
   poolQuery,
   procHoldAnswerInput,
   poRejectInput,
+  poCancelInput,
   rejectDocInput,
   revisePoInput,
   upsertPoInput,
@@ -613,8 +614,9 @@ procurementRouter.post(
   '/pos/:id/cancel',
   requireAuth,
   authorize('PROC'),
+  validateBody(poCancelInput),
   wrap(async (req, res) => {
-    await cancelPo(actorOf(req), req.params.id!);
+    await cancelPo(actorOf(req), req.params.id!, req.body);
     res.json({ ok: true });
   }),
 );

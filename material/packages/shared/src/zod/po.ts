@@ -103,6 +103,12 @@ export const poRejectInput = z.object({
 });
 export type PoRejectInput = z.infer<typeof poRejectInput>;
 
+/** Why procurement is cancelling the PO - asked every time, kept on the PO and its history. */
+export const poCancelInput = z.object({
+  reason: z.string().trim().min(3, 'Give the reason for cancelling this PO').max(500),
+});
+export type PoCancelInput = z.infer<typeof poCancelInput>;
+
 /**
  * QS's validation answer: "is everything you specified on this PO?"
  * A "no" has to say what is missing, because procurement is the one who has to

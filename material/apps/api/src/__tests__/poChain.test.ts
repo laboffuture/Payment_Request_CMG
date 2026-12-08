@@ -113,7 +113,7 @@ describe('QS validation of a purchase order', () => {
     const queue = await qs.get('/api/pos?status=QS_VALIDATION');
     expect(queue.body.rows.some((p: { id: string }) => p.id === poId)).toBe(true);
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('shows QS what QS approved next to what the PO orders', async () => {
@@ -127,7 +127,7 @@ describe('QS validation of a purchase order', () => {
     expect(alloc.qty).toBe(60);
     expect(alloc.itemName).toContain('Gypsum');
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('sends a "no" back to procurement with the reason, and tells the manager', async () => {
@@ -157,7 +157,7 @@ describe('QS validation of a purchase order', () => {
       inbox.body.some((n: { event: string }) => n.event === 'PO_VALIDATION_FAILED'),
     ).toBe(true);
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('will not let QS validate a PO that is not with QS', async () => {
@@ -167,7 +167,7 @@ describe('QS validation of a purchase order', () => {
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(MSG.poNotWithQs);
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 });
 
@@ -180,7 +180,7 @@ describe('management has the last word', () => {
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(MSG.poNotWithMgmt);
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('rejects, and every earlier handler sees it', async () => {
@@ -208,7 +208,7 @@ describe('management has the last word', () => {
       );
     }
 
-    await proc.post(`/api/pos/${poId}/cancel`).expect(200);
+    await proc.post(`/api/pos/${poId}/cancel`).send({ reason: 'No longer needed' }).expect(200);
   });
 
   it('approves, which releases the PO to the vendor and sets the rate', async () => {
