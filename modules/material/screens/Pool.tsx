@@ -324,6 +324,11 @@ export default function PoolPage() {
       align: 'right',
       render: (r) => (r.openQty > 0 ? <b>{qty(r.openQty)}</b> : '—'),
     },
+    {
+      key: 'approved',
+      header: 'MR approved',
+      render: (r) => <span className="whitespace-nowrap">{r.approvedDate ? fmtDate(r.approvedDate) : '—'}</span>,
+    },
     { key: 'required', header: 'Required', render: (r) => <span className="whitespace-nowrap">{fmtDate(r.requiredDate)}</span> },
     {
       key: 'pos',
