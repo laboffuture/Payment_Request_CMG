@@ -302,7 +302,7 @@ export interface PoLineDto {
   qty: number;
   rate: number;
   gstPct: number;
-  /** a work line procurement added to a sub-contractor PO: no item, no MR, not received */
+  /** a line procurement added to a sub-contractor PO: kept in the item master (Sub-Contract), no MR, not received */
   work?: boolean;
 }
 

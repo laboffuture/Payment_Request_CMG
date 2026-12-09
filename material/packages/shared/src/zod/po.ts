@@ -38,7 +38,10 @@ export type PoRowInput = z.infer<typeof poRowInput>;
  * received through a GRN (there is no item to stock).
  */
 export const poWorkLineInput = z.object({
-  description: z.string().trim().min(1, 'Describe the work on each added line').max(2000),
+  /** the item's name: saved in the item master (Sub-Contract), or matched to the one already there */
+  name: z.string().trim().min(1, 'Give the item name of each added line').max(160, 'Keep the item name under 160 characters'),
+  /** optional details printed under the name on this PO */
+  description: z.string().trim().max(2000).optional().default(''),
   unit: z.string().trim().min(1, 'Give the unit of each added line').max(20),
   qty: qty.refine((v) => v > 0, { message: 'Give the quantity of each added line' }),
   rate: money.refine((v) => v > 0, { message: 'Give the rate of each added line' }),

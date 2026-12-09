@@ -35,7 +35,8 @@ import { measurementKey, mrTextKey,
 } from '@cm/shared';
 import { inTransaction } from '../db.js';
 import { AUDIT, writeAudit } from '../lib/audit.js';
-import { nextPoNo } from '../lib/counters.js';
+import { nextItemCode, nextPoNo } from '../lib/counters.js';
+import { knownUnit } from './unit.service.js';
 import { badRequest, conflict, forbidden, notFound, stale } from '../lib/errors.js';
 import { emit } from '../lib/notify.js';
 import { bumpSyncStamp } from '../lib/sync.js';
@@ -280,7 +281,7 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
   );
 
   const lineDtos: PoLineDto[] = lines.map((line) => {
-    if (line.work || !line.itemId) {
+    if (!line.itemId) {
       return {
         id: String(line._id),
         itemId: '',
@@ -310,6 +311,7 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
       qty: num(line.qty),
       rate: num(line.rate),
       gstPct: num(line.gstPct),
+      ...(line.work ? { work: true } : {}),
     };
   });
 
@@ -601,8 +603,10 @@ async function writePoLines(
   rows: (Omit<UpsertPoInput['rows'][number], 'description'> & { description?: string })[],
   taxMode: string,
   session: ClientSession,
-  /** a sub-contractor PO's added work lines: no item, no MR, so no allocation either */
+  /** a sub-contractor PO's added work lines: kept in the item master, no MR, so no allocation */
   workLines: PoWorkLineInput[] = [],
+  /** who is saving: a new item master entry records them */
+  actorId: string | null = null,
 ): Promise<WriteLinesResult> {
   const mrLines = await MrLine.find({ _id: { $in: rows.map((r) => oid(r.mrLineId)) } })
     .select('itemId mrId measurement unit description')
@@ -712,8 +716,10 @@ async function writePoLines(
     const gst = taxMode === 'NONE' ? 0 : num(work.gstPct);
     const qty = num(work.qty);
     const rate = num(work.rate);
+    const unit = await knownUnit(work.unit);
+    const itemId = await subContractItemId(work.name, unit, gst, actorId, session);
     await PoLine.create(
-      [{ poId, itemId: null, work: true, qty, rate, gstPct: gst, description: work.description, measurement: '', unit: work.unit }],
+      [{ poId, itemId, work: true, qty, rate, gstPct: gst, description: work.description ?? '', measurement: '', unit }],
       { session, ordered: true },
     );
     subtotal += qty * rate;
@@ -721,6 +727,44 @@ async function writePoLines(
   }
 
   return { subtotal: r2(subtotal), taxTotal: r2(taxTotal), total: r2(subtotal + taxTotal) };
+}
+
+/** Where a sub-contractor PO's added work lines are kept in the item master. */
+const SUB_CONTRACT_CATEGORY = 'Sub-Contract';
+
+/**
+ * The item master entry for a work line typed on a sub-contractor PO: the item of that
+ * name (no brand) if the master has it, otherwise a new Sub-Contract item with the next
+ * item code. Nothing already in the master is changed.
+ */
+async function subContractItemId(
+  name: string,
+  unit: string,
+  gstPct: number,
+  actorId: string | null,
+  session: ClientSession,
+): Promise<Types.ObjectId> {
+  const found = await Item.findOne({ name: name.trim(), brand: '' })
+    .collation({ locale: 'en', strength: 2 })
+    .select('_id')
+    .session(session)
+    .lean();
+  if (found) return found._id as Types.ObjectId;
+  const [item] = await Item.create(
+    [
+      {
+        code: await nextItemCode(session),
+        name: name.trim(),
+        unit,
+        category: SUB_CONTRACT_CATEGORY,
+        gstRate: gstPct,
+        active: true,
+        createdBy: actorId ? oid(actorId) : null,
+      },
+    ],
+    { session, ordered: true },
+  );
+  return item!._id as Types.ObjectId;
 }
 
 /** A sub-contractor order: placed only against sub-contractor requests, numbered SUB-. */
@@ -820,7 +864,7 @@ export async function createPo(
     );
 
     if (input.workLines.length && !isSubPoNo(po!.no)) throw badRequest(workLinesOnlyOnSub);
-    const totals = await writePoLines(po!._id, input.rows, input.taxMode, session, input.workLines);
+    const totals = await writePoLines(po!._id, input.rows, input.taxMode, session, input.workLines, actor.id);
     Object.assign(po!, totals);
     applyCharges(po! as never, totals, input.charges);
     await po!.save({ session });
@@ -912,7 +956,7 @@ export async function updatePo(
       status: input.submit ? 'PENDING_APPROVAL' : 'DRAFT',
     });
 
-    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines);
+    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines, actor.id);
     Object.assign(po, totals);
     applyCharges(po as never, totals, input.charges);
     await po.save({ session });
@@ -998,7 +1042,7 @@ export async function revisePo(
     });
 
     if (input.workLines.length && !isSubPoNo(po.no)) throw badRequest(workLinesOnlyOnSub);
-    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines);
+    const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines, actor.id);
     Object.assign(po, totals);
     applyCharges(po as never, totals, input.charges);
     await po.save({ session });

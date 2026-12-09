@@ -36,7 +36,7 @@ import { del, get, newIdempotencyKey, post, put } from '@mm/lib/api';
 import { Btn, Card, EmptyState, PageHeader, Stack, Stepper, StickyActionBar, Tag } from '@mm/components/ui';
 import { useToast } from '@mm/components/Toast';
 import { useAction } from '@mm/lib/hooks';
-import { useReference } from '@mm/lib/reference';
+import { unitsOf, useReference } from '@mm/lib/reference';
 import { addDays, fmtDate, money, qty } from '@mm/lib/format';
 import { draftTotals, groupKeyOf, groupRows, usePoDraft, type PoDraftRow } from './draft';
 import { PoDocument } from './PoDocument';
@@ -120,12 +120,20 @@ export function PoWizard({
     })),
   });
 
-  // A sub-contractor PO (SUB-...) alone takes work lines procurement types in: no MR, no item.
+  // A sub-contractor PO (SUB-...) alone takes work lines procurement types in: no MR needed;
+  // each is kept in the item master (Sub-Contract) when the PO is saved.
   const isSub = existing ? !!existing.isSubPo : rows.length > 0 && rows.every((r) => r.mrNo.startsWith('SUB-'));
   const [work, setWork] = useState<WorkDraft[]>(
     (existing?.lines ?? [])
       .filter((l) => l.work)
-      .map((l) => ({ description: l.itemName, unit: l.unit, qty: String(l.qty), rate: String(l.rate), gstPct: String(l.gstPct) })),
+      .map((l) => ({
+        name: l.itemName,
+        description: l.description,
+        unit: l.unit,
+        qty: String(l.qty),
+        rate: String(l.rate),
+        gstPct: String(l.gstPct),
+      })),
   );
   const workLines = isSub ? workLinesOf(work) : [];
 
@@ -286,7 +294,7 @@ export function PoWizard({
       if (isSub) {
         for (const [i, w] of work.entries()) {
           const n = `Added line ${i + 1}`;
-          if (!w.description.trim()) return toast(`${n}: describe the work`);
+          if (!w.name.trim()) return toast(`${n}: give the item name`);
           if (!w.unit.trim()) return toast(`${n}: give the unit`);
           if (!(Number(w.qty) > 0)) return toast(`${n}: give the quantity`);
           if (!(Number(w.rate) > 0)) return toast(`${n}: give the rate`);
@@ -1173,8 +1181,8 @@ function StepReview({
               id: `work-${i}`,
               itemId: '',
               itemCode: '',
-              itemName: w.description,
-              description: '',
+              itemName: w.name,
+              description: w.description,
               measurement: '',
               mrNos: [],
               unit: w.unit,
@@ -1230,12 +1238,20 @@ function StepReview({
 
 
 /** A work line as typed on a sub-contractor PO; the figures stay text until saved. */
-type WorkDraft = { description: string; unit: string; qty: string; rate: string; gstPct: string };
-const blankWork = (): WorkDraft => ({ description: '', unit: 'Nos', qty: '', rate: '', gstPct: String(DEFAULT_PO_GST_PCT) });
+type WorkDraft = { name: string; description: string; unit: string; qty: string; rate: string; gstPct: string };
+const blankWork = (): WorkDraft => ({
+  name: '',
+  description: '',
+  unit: 'Nos',
+  qty: '',
+  rate: '',
+  gstPct: String(DEFAULT_PO_GST_PCT),
+});
 
 /** The work lines as the API takes them: each figure a number, the text trimmed. */
 const workLinesOf = (drafts: WorkDraft[]): PoWorkLineInput[] =>
   drafts.map((w) => ({
+    name: w.name.trim(),
     description: w.description.trim(),
     unit: w.unit.trim(),
     qty: Number(w.qty) || 0,
@@ -1261,8 +1277,10 @@ function addWorkTotals<T extends { subtotal: number; taxTotal: number; total: nu
 }
 
 /**
- * A sub-contractor PO's added work lines: procurement types the work, its unit, quantity,
- * rate and tax. They print and are approved with the PO; they are not received by GRN.
+ * A sub-contractor PO's added line items: procurement types the item name (and any details),
+ * its unit, quantity, rate and tax. Saving the PO keeps each name in the item master under
+ * Sub-Contract - a name already there is used as it is. They print and are approved with the
+ * PO; they are not received by GRN.
  */
 function WorkLines({
   work,
@@ -1276,18 +1294,20 @@ function WorkLines({
   currency: string;
 }) {
   const patch = (i: number, p: Partial<WorkDraft>) => onChange(work.map((w, j) => (j === i ? { ...w, ...p } : w)));
+  const units = unitsOf(useReference());
   return (
     <Card className="mt-[10px]">
       <div className="flex justify-between items-center gap-3 flex-wrap mb-2">
         <div>
-          <b>Added work lines</b>{' '}
+          <b>Added line items</b>{' '}
           <span className="text-mut text-sm">
-            — sub-contractor PO only: work not on an MR. Approved and printed with the PO; not
-            received through a GRN.
+            — sub-contractor PO only: items not on an MR. Each new item name is saved in the item
+            master (Sub-Contract) with the PO. Approved and printed with the PO; not received
+            through a GRN.
           </span>
         </div>
         <Btn small onClick={() => onChange([...work, blankWork()])}>
-          + Add work line
+          + Add line item
         </Btn>
       </div>
       {work.length ? (
@@ -1295,7 +1315,7 @@ function WorkLines({
           <table className="t">
             <thead>
               <tr>
-                <th>Work *</th>
+                <th>Item name *</th>
                 <th>Unit *</th>
                 <th>Qty *</th>
                 <th>Rate *</th>
@@ -1310,26 +1330,39 @@ function WorkLines({
                 const tax = taxMode === 'NONE' ? 0 : (amount * (Number(w.gstPct) || 0)) / 100;
                 return (
                   <tr key={i}>
-                    <td data-label="Work" className="min-w-[260px]">
+                    <td data-label="Item name" className="min-w-[260px]">
+                      <input
+                        className="w-full text-sm font-semibold"
+                        maxLength={160}
+                        aria-label={`Added line ${i + 1}: item name`}
+                        placeholder="e.g. False ceiling work - kitchen"
+                        value={w.name}
+                        onChange={(e) => patch(i, { name: e.target.value })}
+                      />
                       <textarea
                         rows={2}
                         maxLength={2000}
-                        className="w-full text-sm"
-                        aria-label={`Added line ${i + 1}: work`}
-                        placeholder="e.g. Additional false ceiling work in the kitchen"
+                        className="w-full text-sm mt-1"
+                        aria-label={`Added line ${i + 1}: details`}
+                        placeholder="Details for this PO (optional)"
                         value={w.description}
                         onChange={(e) => patch(i, { description: e.target.value })}
                       />
                     </td>
                     <td data-label="Unit">
-                      <input
-                        className="w-20"
-                        maxLength={20}
-                        list="work-units"
+                      <select
+                        className="w-24"
                         aria-label={`Added line ${i + 1}: unit`}
                         value={w.unit}
                         onChange={(e) => patch(i, { unit: e.target.value })}
-                      />
+                      >
+                        {units.some((u) => u.name === w.unit) ? null : <option value={w.unit}>{w.unit}</option>}
+                        {units.map((u) => (
+                          <option key={u.name} value={u.name}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td data-label="Qty">
                       <input
@@ -1381,14 +1414,9 @@ function WorkLines({
               })}
             </tbody>
           </table>
-          <datalist id="work-units">
-            {['Nos', 'Sqft', 'Sqm', 'Rft', 'Rmt', 'Cft', 'Lot', 'Job', 'Day', 'Kg'].map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
         </div>
       ) : (
-        <div className="text-mut text-sm">No added lines - the PO carries the MR lines above.</div>
+        <div className="text-mut text-sm">No added line items - the PO carries the MR lines above.</div>
       )}
     </Card>
   );
