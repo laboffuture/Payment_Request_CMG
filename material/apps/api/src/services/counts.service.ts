@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { issueRows, poolRows } from '@cm/calc';
 import { isBuyer, isFirstApproverRole, type Counts } from '@cm/shared';
 import type { Actor } from '../middleware/auth.js';
@@ -6,6 +7,7 @@ import { Issue, Mr, MrLine, Po, RfqVendor, VendorDoc } from '../models/index.js'
 import { unreadCount } from './notification.service.js';
 import { projectScopeOf } from '../middleware/auth.js';
 import { firstApproverProjects } from '../lib/firstApprover.js';
+import { sitePoIdsOf } from '../lib/siteScope.js';
 
 /**
  * Sidebar badges.
@@ -110,6 +112,15 @@ export async function countsFor(actor: Actor): Promise<Counts> {
  * projects must not see another project's delivery — plan decision (d)(7).
  */
 async function countSitePosForActor(actor: Actor): Promise<number> {
+  // A site engineer: the POs the receive list shows them - their sites' and their own MRs'.
+  const own = await sitePoIdsOf(actor);
+  if (own) {
+    return Po.countDocuments({
+      _id: { $in: [...own].map((id) => new Types.ObjectId(id)) },
+      status: { $in: ['APPROVED', 'PARTIAL'] },
+      deliverTo: 'SITE',
+    });
+  }
   const scope = projectScopeOf(actor);
   if (!scope) {
     return Po.countDocuments({

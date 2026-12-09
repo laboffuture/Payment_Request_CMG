@@ -332,8 +332,9 @@ export function GrnSection({ location }: { location: 'STORE' | 'SITE' }) {
 }
 
 /**
- * The POs still to be received. A site engineer sees only the POs raised from their own
- * MRs; anyone who sees every engineer's POs gets them grouped by who raised the MR.
+ * The POs still to be received. A site engineer sees the POs for the sites they are assigned
+ * to, whoever raised the MR, and those from their own MRs; anyone who sees every engineer's
+ * POs gets them grouped by who raised the MR.
  */
 function OpenPoList({
   location,
@@ -359,7 +360,7 @@ function OpenPoList({
     return (
       <div className="text-mut text-sm">
         {me.role === 'SITE'
-          ? `No open POs for ${where} delivery from the MRs you raised. A PO shows here once it is approved.`
+          ? `No open POs for ${where} delivery for your sites or the MRs you raised. A PO shows here once it is approved.`
           : `No open POs for ${where} delivery.`}
       </div>
     );

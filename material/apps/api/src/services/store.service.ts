@@ -81,7 +81,7 @@ export async function openPos(
   }).lean();
 
   const visible = candidates.filter((po) => {
-    // A site engineer receives only the POs raised against their own MRs.
+    // A site engineer receives the POs for their assigned sites, and those from their own MRs.
     if (own && !own.has(String(po._id))) return false;
     if (!scope) return true;
     return allocs
@@ -89,8 +89,8 @@ export async function openPos(
       .some((a) => scope.includes(String(a.projectId)));
   });
 
-  // Each PO with the MRs it serves and who raised them, so every site engineer sees
-  // a list of the POs that came from their own requests.
+  // Each PO with the MRs it serves and who raised them. A site engineer sees the MRs of their
+  // own sites (whoever raised them) and their own.
   const visibleIds = new Set(visible.map((po) => String(po._id)));
   const myAllocs = allocs.filter((a) => visibleIds.has(String(a.poId)));
   const allocLines = await MrLine.find({ _id: { $in: myAllocs.map((a) => a.mrLineId) } })
@@ -98,10 +98,11 @@ export async function openPos(
     .lean();
   const lineMr = new Map(allocLines.map((l) => [String(l._id), String(l.mrId)]));
   const allocMrs = await Mr.find({ _id: { $in: [...new Set(lineMr.values())] } })
-    .select('no createdBy')
+    .select('no createdBy projectId')
     .lean();
   const mrById = new Map(allocMrs.map((m) => [String(m._id), m]));
   const site = actor.role === 'SITE';
+  const mySites = new Set(actor.projectIds.map(String));
 
   const list: OpenPoRowDto[] = visible.map((po) => {
     const mine = myAllocs.filter((a) => String(a.poId) === String(po._id));
@@ -110,7 +111,7 @@ export async function openPos(
         mine
           .map((a) => mrById.get(lineMr.get(String(a.mrLineId)) ?? ''))
           .filter((m): m is NonNullable<typeof m> => !!m)
-          .filter((m) => !site || String(m.createdBy) === actor.id)
+          .filter((m) => !site || String(m.createdBy) === actor.id || mySites.has(String(m.projectId)))
           .map((m) => [String(m._id), m]),
       ).values(),
     ];
