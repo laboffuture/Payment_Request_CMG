@@ -34,6 +34,14 @@ export async function listPurchaseHistory(): Promise<PurchaseHistoryRowDto[]> {
     if (!projectsOf.has(key)) projectsOf.set(key, new Set());
     projectsOf.get(key)!.add(lookups.projectCode(a.projectId));
   }
+  // A line with no MR behind it (a sub-contractor PO's added line item) is for the PO's own projects.
+  const poProjects = new Map<string, Set<string>>();
+  for (const l of lines) {
+    const own = projectsOf.get(String(l._id));
+    if (!own) continue;
+    const key = String(l.poId);
+    poProjects.set(key, new Set([...(poProjects.get(key) ?? []), ...own]));
+  }
 
   const rows: PurchaseHistoryRowDto[] = [];
   for (const l of lines) {
@@ -67,7 +75,7 @@ export async function listPurchaseHistory(): Promise<PurchaseHistoryRowDto[]> {
       taxAmount,
       total: r2(amount + taxAmount),
       currency: po.currency ?? 'INR',
-      projects: [...(projectsOf.get(String(l._id)) ?? [])].sort().join(', '),
+      projects: [...(projectsOf.get(String(l._id)) ?? poProjects.get(String(l.poId)) ?? [])].sort().join(', '),
     });
   }
   return rows.sort(

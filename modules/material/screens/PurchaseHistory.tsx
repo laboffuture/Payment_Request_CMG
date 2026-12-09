@@ -9,6 +9,7 @@ import { downloadFile, get } from '@mm/lib/api';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Grid, PageHeader, Tile } from '@mm/components/ui';
 import { fmtDate, money, qty } from '@mm/lib/format';
+import { useReference } from '@mm/lib/reference';
 import { useRemembered } from '@/lib/remembered';
 
 /**
@@ -21,6 +22,8 @@ export default function PurchaseHistory() {
   const router = useRouter();
   const [search, setSearch] = useRemembered('mm.purchaseHistory.search', '');
   const [vendorId, setVendorId] = useRemembered('mm.purchaseHistory.vendorId', '');
+  const [project, setProject] = useRemembered('mm.purchaseHistory.project', '');
+  const reference = useReference();
   const [from, setFrom] = useRemembered('mm.purchaseHistory.from', '');
   const [to, setTo] = useRemembered('mm.purchaseHistory.to', '');
 
@@ -36,6 +39,13 @@ export default function PurchaseHistory() {
     return [...byId].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows]);
 
+  // The projects that appear in the history, by code, with the name where known.
+  const projects = useMemo(() => {
+    const codes = new Set(rows.flatMap((r) => (r.projects ? r.projects.split(', ') : [])));
+    const nameOf = new Map(reference.projects.map((p) => [p.code, p.name]));
+    return [...codes].sort().map((code) => [code, nameOf.get(code) ? `${code} — ${nameOf.get(code)}` : code]);
+  }, [rows, reference.projects]);
+
   // Every word typed must appear somewhere on the line: "cement ultratech" finds that vendor's cement.
   const shown = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -43,13 +53,14 @@ export default function PurchaseHistory() {
       if (from && r.poDate < from) return false;
       if (to && r.poDate > to) return false;
       if (vendorId && r.vendorId !== vendorId) return false;
+      if (project && !r.projects.split(', ').includes(project)) return false;
       if (!words.length) return true;
       const text = [r.itemName, r.itemCode, r.category, r.description, r.measurement, r.vendorName, r.poNo, r.projects]
         .join(' ')
         .toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [rows, search, vendorId, from, to]);
+  }, [rows, search, vendorId, project, from, to]);
 
   // Per item, over what is shown: how many times bought, the quantity and the amount.
   const perItem = useMemo(() => {
@@ -82,6 +93,7 @@ export default function PurchaseHistory() {
     if (from) q.set('from', from);
     if (to) q.set('to', to);
     if (vendorId) q.set('vendorId', vendorId);
+    if (project) q.set('project', project);
     if (search.trim()) q.set('q', search.trim());
     if (itemId) q.set('itemId', itemId);
     downloadFile(`/purchase-history.${format}?${q}`);
@@ -155,6 +167,8 @@ export default function PurchaseHistory() {
         <select
           aria-label="Vendor"
           className="max-w-[240px]"
+          // a long name would otherwise stretch the box across the bar
+          style={{ width: 240 }}
           value={vendorId}
           onChange={(e) => setVendorId(e.target.value)}
         >
@@ -162,6 +176,21 @@ export default function PurchaseHistory() {
           {vendors.map(([id, name]) => (
             <option key={id} value={id}>
               {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Project"
+          className="max-w-[240px]"
+          // a long name would otherwise stretch the box across the bar
+          style={{ width: 240 }}
+          value={project}
+          onChange={(e) => setProject(e.target.value)}
+        >
+          <option value="">All projects</option>
+          {projects.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
             </option>
           ))}
         </select>

@@ -231,12 +231,14 @@ procurementRouter.get(
     const from = text('from');
     const to = text('to');
     const vendorId = text('vendorId');
+    const project = text('project');
     const itemId = text('itemId');
     const words = text('q').toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (await listPurchaseHistory()).filter((r) => {
       if (from && r.poDate < from) return false;
       if (to && r.poDate > to) return false;
       if (vendorId && r.vendorId !== vendorId) return false;
+      if (project && !r.projects.split(', ').includes(project)) return false;
       if (itemId && r.itemId !== itemId) return false;
       if (!words.length) return true;
       const hay = [r.itemName, r.itemCode, r.category, r.description, r.measurement, r.vendorName, r.poNo, r.projects]
