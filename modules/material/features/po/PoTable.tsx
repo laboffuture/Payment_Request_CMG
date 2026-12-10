@@ -65,6 +65,11 @@ export function PoTable({
       header: 'Status',
       render: (p) => <Chip spec={chipFor(PO_ST, p.status)} />,
     },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (p) => <PaymentMark po={p} />,
+    },
   ];
 
   if (canDelete) {
@@ -133,4 +138,13 @@ function DeletePo({ po, onClose }: { po: PoDto; onClose: () => void }) {
       </p>
     </Modal>
   );
+}
+
+/** "Paid" once procurement has ticked Payment done; "Pending" on an approved PO not yet paid. */
+export function PaymentMark({ po }: { po: Pick<PoDto, 'status' | 'paidAt'> }) {
+  if (po.paidAt) return <Tag label="PAID" tone="grn" />;
+  if (['APPROVED', 'PARTIAL', 'RECEIVED'].includes(po.status)) {
+    return <Tag label="PENDING" tone="amb" />;
+  }
+  return <span className="text-mut">—</span>;
 }

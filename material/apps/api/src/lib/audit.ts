@@ -75,6 +75,8 @@ export const AUDIT = {
   PO_CANCELLED: 'PO cancelled — quantities back to pool',
   PO_DELETED: 'PO deleted by an administrator — quantities back to pool',
   PO_VENDOR_ACK: 'Vendor acknowledged',
+  PO_PAYMENT_DONE: 'Payment done — ticked by procurement',
+  PO_PAYMENT_UNDONE: 'Payment done tick removed by procurement',
   PO_DOC_UPLOADED: (kind: 'INVOICE' | 'DO') =>
     `${kind === 'DO' ? 'Delivery order' : 'Invoice'} uploaded by vendor`,
   PO_DOC_VERIFIED: 'Document verified',

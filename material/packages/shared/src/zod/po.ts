@@ -128,6 +128,10 @@ export const poCancelInput = z.object({
 });
 export type PoCancelInput = z.infer<typeof poCancelInput>;
 
+/** Procurement's "Payment done" tick on an approved PO (false takes it off again). */
+export const poPaymentInput = z.object({ paid: z.boolean() });
+export type PoPaymentInput = z.infer<typeof poPaymentInput>;
+
 /**
  * QS's validation answer: "is everything you specified on this PO?"
  * A "no" has to say what is missing, because procurement is the one who has to

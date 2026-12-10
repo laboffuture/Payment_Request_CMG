@@ -77,6 +77,10 @@ export default function PoDetailPage() {
       setCancelReason('');
     },
   });
+  const markPaid = useAction(
+    (paid: boolean) => post(`/pos/${id}/payment`, { paid }),
+    { success: 'Payment status saved', invalidate },
+  );
   const acknowledge = useAction(() => post(`/vendor/pos/${id}/ack`), {
     success: 'Thank you — the order is acknowledged',
     invalidate,
@@ -130,6 +134,15 @@ export default function PoDetailPage() {
         />
 
         <ApprovalChain po={data} />
+        {!isVendor && ['APPROVED', 'PARTIAL', 'RECEIVED'].includes(data.status) ? (
+          <PaymentDone
+            paidAt={data.paidAt}
+            paidByName={data.paidByName}
+            canTick={isBuyer(me.role) || me.role === 'ADMIN'}
+            busy={markPaid.isPending}
+            onChange={(paid) => markPaid.mutate(paid)}
+          />
+        ) : null}
       </div>
 
       {cancelOpen ? (
@@ -730,5 +743,51 @@ function ValidateModal({
         </Btn>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "Payment done" after management approval: procurement ticks it, everyone who can
+ * open the PO sees whether it is ticked, by whom and when.
+ */
+function PaymentDone({
+  paidAt,
+  paidByName,
+  canTick,
+  busy,
+  onChange,
+}: {
+  paidAt: string | null;
+  paidByName: string | null;
+  canTick: boolean;
+  busy: boolean;
+  onChange: (paid: boolean) => void;
+}) {
+  return (
+    <Card>
+      <label className={`flex items-center gap-3 ${canTick ? 'cursor-pointer' : ''}`}>
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={!!paidAt}
+          disabled={!canTick || busy}
+          onChange={(e) => {
+            const paid = e.target.checked;
+            if (!paid && !window.confirm('Take off the Payment done tick for this PO?')) return;
+            onChange(paid);
+          }}
+        />
+        <span>
+          <b>Payment done</b>
+          <span className="text-mut text-sm block">
+            {paidAt
+              ? `Ticked by ${paidByName ?? 'procurement'} on ${fmtDateTime(paidAt)}`
+              : canTick
+                ? 'Tick once the vendor has been paid for this PO.'
+                : 'Not yet — procurement ticks this once the vendor is paid.'}
+          </span>
+        </span>
+      </label>
+    </Card>
   );
 }

@@ -28,6 +28,7 @@ export default function PosPage() {
   const [category, setCategory] = useRemembered('mm.pos.category', '');
   const [month, setMonth] = useRemembered('mm.pos.month', '');
   const [vendorId, setVendorId] = useRemembered('mm.pos.vendorId', '');
+  const [payment, setPayment] = useRemembered('mm.pos.payment', '');
 
   const list = useQuery({
     queryKey: ['pos', status],
@@ -63,7 +64,7 @@ export default function PosPage() {
     };
   }, [all, site, category, month]);
 
-  const filtered = Boolean(site || category || month || vendorId);
+  const filtered = Boolean(site || category || month || vendorId || payment);
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     if (!all) return [];
@@ -72,6 +73,13 @@ export default function PosPage() {
       if (category && !(p.categories ?? []).includes(category)) return false;
       if (month && poMonth(p.createdAt) !== month) return false;
       if (vendorId && p.vendorId !== vendorId) return false;
+      if (payment === 'done' && !p.paidAt) return false;
+      if (
+        payment === 'pending' &&
+        (p.paidAt || !['APPROVED', 'PARTIAL', 'RECEIVED'].includes(p.status))
+      ) {
+        return false;
+      }
       if (!words.length) return true;
       const text = [
         p.no,
@@ -90,7 +98,7 @@ export default function PosPage() {
         .toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [all, search, site, category, month, vendorId]);
+  }, [all, search, site, category, month, vendorId, payment]);
 
   const tabs = PO_LIST_TABS.map((value) => ({
     value: value as string,
@@ -168,6 +176,11 @@ export default function PosPage() {
             </option>
           ))}
         </select>
+        <select aria-label="Payment" value={payment} onChange={(e) => setPayment(e.target.value)}>
+          <option value="">Any payment</option>
+          <option value="done">Payment done</option>
+          <option value="pending">Payment pending</option>
+        </select>
         {filtered ? (
           <Btn
             onClick={() => {
@@ -175,6 +188,7 @@ export default function PosPage() {
               setCategory('');
               setMonth('');
               setVendorId('');
+              setPayment('');
             }}
           >
             Clear filters

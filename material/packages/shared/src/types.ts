@@ -401,6 +401,9 @@ export interface PoDto extends Doc {
   lastCommentByName: string;
   lastCommentRole: string;
   vendorAckAt: string | null;
+  /** when procurement ticked "Payment done" (null = not paid yet) and who did */
+  paidAt: string | null;
+  paidByName: string | null;
   projectCodes: string[];
   /** the item categories on its lines - sent on the PO list only, for its Category filter */
   categories?: string[];

@@ -22,6 +22,7 @@ import {
   procHoldAnswerInput,
   poRejectInput,
   poCancelInput,
+  poPaymentInput,
   rejectDocInput,
   revisePoInput,
   upsertPoInput,
@@ -61,6 +62,7 @@ import {
 } from '../services/rfq.service.js';
 import {
   acknowledgePo,
+  setPoPayment,
   approvePo,
   awardRfq,
   attachPoFiles,
@@ -609,6 +611,18 @@ procurementRouter.delete(
   authorize('ADMIN'),
   wrap(async (req, res) => {
     res.json(await deletePo(actorOf(req), req.params.id!));
+  }),
+);
+
+// "Payment done" - procurement ticks it after management approval; everyone sees it.
+procurementRouter.post(
+  '/pos/:id/payment',
+  requireAuth,
+  authorize('PROC', 'PROC_MGR', 'ADMIN'),
+  validateBody(poPaymentInput),
+  wrap(async (req, res) => {
+    await setPoPayment(actorOf(req), req.params.id!, req.body);
+    res.json({ ok: true });
   }),
 );
 

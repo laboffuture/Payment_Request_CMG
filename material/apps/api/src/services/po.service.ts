@@ -27,6 +27,7 @@ import { measurementKey, mrTextKey,
   type PoRejectInput,
   type PoWorkLineInput,
   type PoCancelInput,
+  type PoPaymentInput,
   type PoCommentInput,
   type PoValidateInput,
   type RevisePoInput,
@@ -131,6 +132,8 @@ async function toPoDto(
     lastCommentByName: po.lastCommentBy ? lookups.userName(po.lastCommentBy) : '',
     lastCommentRole: po.lastCommentRole ?? '',
     vendorAckAt: po.vendorAckAt ? po.vendorAckAt.toISOString() : null,
+    paidAt: po.paidAt ? new Date(po.paidAt).toISOString() : null,
+    paidByName: po.paidBy ? lookups.userName(po.paidBy) : null,
     projectCodes: extra.projectCodes,
     fileCount: (po.files ?? []).length,
     charges: ((po.charges ?? []) as { type: string; amount: number; tax?: number }[]).map((c) => ({
@@ -1677,6 +1680,36 @@ export async function acknowledgePo(actor: Actor, id: string): Promise<void> {
     await po.save({ session });
 
     await writeAudit(session, 'PO', po._id, AUDIT.PO_VENDOR_ACK, actor.id);
+    await bumpSyncStamp(session);
+  });
+}
+
+/**
+ * Procurement's "Payment done" tick, once management has approved the PO. Everyone who
+ * can open the PO sees it; only procurement (and an administrator) sets or clears it.
+ */
+export async function setPoPayment(actor: Actor, id: string, input: PoPaymentInput): Promise<void> {
+  if (!['PROC', 'PROC_MGR', 'ADMIN'].includes(actor.role)) throw forbidden();
+
+  await inTransaction(async (session) => {
+    const po = await Po.findById(id).session(session);
+    if (!po) throw notFound();
+    if (!['APPROVED', 'PARTIAL', 'RECEIVED'].includes(po.status)) {
+      throw conflict('Payment can be marked only after management has approved the PO');
+    }
+    if (!!po.paidAt === input.paid) return;
+
+    po.paidAt = input.paid ? new Date() : null;
+    po.paidBy = input.paid ? new Types.ObjectId(actor.id) : null;
+    await po.save({ session });
+
+    await writeAudit(
+      session,
+      'PO',
+      po._id,
+      input.paid ? AUDIT.PO_PAYMENT_DONE : AUDIT.PO_PAYMENT_UNDONE,
+      actor.id,
+    );
     await bumpSyncStamp(session);
   });
 }

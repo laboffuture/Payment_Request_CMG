@@ -84,6 +84,9 @@ export interface IPo extends Timestamped {
   lastCommentBy: Types.ObjectId | null;
   lastCommentRole: string;
   vendorAckAt: Date | null;
+  /** procurement ticks this once the vendor has been paid for the PO */
+  paidAt: Date | null;
+  paidBy: Types.ObjectId | null;
 }
 
 const poSchema = new Schema<IPo>(
@@ -126,6 +129,8 @@ const poSchema = new Schema<IPo>(
     lastCommentBy: optionalRefTo('User'),
     lastCommentRole: { type: String, default: '' },
     vendorAckAt: { type: Date, default: null },
+    paidAt: { type: Date, default: null },
+    paidBy: optionalRefTo('User'),
     files: { type: [poFileSchema], default: [] },
     charges: {
       type: [
