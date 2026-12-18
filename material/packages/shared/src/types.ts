@@ -10,6 +10,7 @@ import type {
   DeliverTo,
   LedgerDocType,
   MasterSource,
+  PoPaymentMode,
   Role,
   TaxMode,
   Unit,
@@ -370,6 +371,10 @@ export interface PoDto extends Doc {
   notes: string;
   /** terms & conditions written for this order; empty = the company's standard ones apply */
   conditions: string;
+  /** Credit or Bank; empty on a PO saved before it was asked */
+  paymentMode: PoPaymentMode | '';
+  /** the vendor's credit period in days, on a Credit PO */
+  creditDays: number | null;
   taxMode: TaxMode;
   /** the currency this order is placed in */
   currency: Currency;

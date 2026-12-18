@@ -17,6 +17,9 @@ import {
   PO_ROUND_OFF,
   isUntaxedCharge,
   TAX_MODES,
+  PO_PAYMENT_MODES,
+  PO_PAYMENT_MODE_LABELS,
+  type PoPaymentMode,
   TAX_MODE_LABELS,
   TAX_RATES,
   type Currency,
@@ -79,6 +82,10 @@ interface PoFormState {
   notes: string;
   /** terms & conditions for this order; empty = the company's standard PO terms */
   conditions: string;
+  /** Credit or Bank, printed above the payment terms */
+  paymentMode: PoPaymentMode | '';
+  /** typed as text; a whole number of days, on a Credit PO */
+  creditDays: string;
   taxMode: TaxMode;
   reason: string;
   revisionReason: string;
@@ -116,6 +123,8 @@ export function PoWizard({
     terms: existing?.terms || DEFAULT_PAYMENT_TERMS,
     notes: existing?.notes ?? '',
     conditions: existing?.conditions ?? '',
+    paymentMode: existing?.paymentMode ?? '',
+    creditDays: existing?.creditDays != null ? String(existing.creditDays) : '',
     taxMode: (existing?.taxMode ?? defaultCompany?.taxMode ?? 'VAT') as TaxMode,
     reason: existing?.reason || PO_DIRECT_REASONS[0],
     revisionReason: '',
@@ -188,6 +197,8 @@ export function PoWizard({
     terms: form.terms,
     notes: form.notes,
     conditions: form.conditions,
+    paymentMode: form.paymentMode,
+    creditDays: creditDaysOf(form),
     taxMode: form.taxMode,
     reason: form.reason,
     charges,
@@ -284,6 +295,8 @@ export function PoWizard({
     if (target === 3) {
       if (!form.vendorId) return toast(MSG.poNoVendor);
       if (!form.companyId) return toast(MSG.poNoCompanyShort);
+      const paymentProblem = paymentModeProblem(form);
+      if (paymentProblem) return toast(paymentProblem);
       for (const group of grouped) {
         if (!(group.rate > 0)) return toast(MSG.poRateRequired(group.itemName));
       }
@@ -323,6 +336,7 @@ export function PoWizard({
     if (!form.vendorId) return toast(MSG.poNoVendor);
     if (!form.companyId) return toast(MSG.poNoCompany);
     if (revise && !form.revisionReason.trim()) return toast(MSG.poRevisionReason);
+    if (isSubmit && paymentModeProblem(form)) return toast(paymentModeProblem(form)!);
     if (isSubmit && isSub && !subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
     if (isSubmit && isSub && !subAdvanceDaysOf(form.terms)) {
       return toast('Choose within how many days the advance is paid');
@@ -856,6 +870,38 @@ function StepVendorPrices({
             )}
 
             <label className="field">
+              Mode of payment *
+              <select
+                value={form.paymentMode}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, paymentMode: e.target.value as PoPaymentMode | '' }))
+                }
+              >
+                <option value="">Choose mode</option>
+                {PO_PAYMENT_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {PO_PAYMENT_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="field">
+              Credit days{form.paymentMode === 'CREDIT' ? ' *' : ''}
+              <input
+                type="number"
+                min={0}
+                max={365}
+                step={1}
+                inputMode="numeric"
+                placeholder={form.paymentMode === 'CREDIT' ? 'e.g. 30' : 'Only for Credit'}
+                disabled={form.paymentMode !== 'CREDIT'}
+                value={form.paymentMode === 'CREDIT' ? form.creditDays : ''}
+                onChange={(e) => setForm((f) => ({ ...f, creditDays: e.target.value }))}
+              />
+            </label>
+
+            <label className="field">
               Tax type
               <select
                 value={form.taxMode}
@@ -1217,6 +1263,8 @@ function StepReview({
           terms: form.terms,
           notes: form.notes,
           conditions: form.conditions,
+          paymentMode: form.paymentMode,
+          creditDays: creditDaysOf(form),
           taxMode: form.taxMode,
           currency,
           projectCodes: [...new Set(rows.map((r) => r.projectCode))],
@@ -1958,4 +2006,23 @@ function SuggestionCard({
       </Btn>
     </div>
   );
+}
+
+/** The credit days to save: a whole number on a Credit PO, otherwise none. */
+function creditDaysOf(form: Pick<PoFormState, 'paymentMode' | 'creditDays'>): number | null {
+  if (form.paymentMode !== 'CREDIT' || !form.creditDays.trim()) return null;
+  const n = Number(form.creditDays);
+  return Number.isInteger(n) ? n : null;
+}
+
+/** What is missing in the mode of payment, or null when it is complete. */
+function paymentModeProblem(form: Pick<PoFormState, 'paymentMode' | 'creditDays'>): string | null {
+  if (!form.paymentMode) return 'Choose the mode of payment — Credit or Bank';
+  if (form.paymentMode === 'CREDIT') {
+    const n = Number(form.creditDays);
+    if (!form.creditDays.trim() || !Number.isInteger(n) || n < 0 || n > 365) {
+      return 'Enter the credit days — a whole number from 0 to 365';
+    }
+  }
+  return null;
 }

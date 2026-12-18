@@ -207,6 +207,8 @@ export default function PoDetailPage() {
           terms: data.terms,
           notes: data.notes,
           conditions: data.conditions,
+          paymentMode: data.paymentMode,
+          creditDays: data.creditDays,
           taxMode: data.taxMode,
           currency,
           projectCodes: data.projectCodes,

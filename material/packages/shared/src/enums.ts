@@ -250,6 +250,11 @@ export const CURRENCY_LABELS: Record<Currency, string> = {
 export const DEFAULT_CURRENCY: Currency = 'INR';
 
 export const DEFAULT_PAYMENT_TERMS = '30 days from delivery';
+
+/** How the vendor is paid on a PO, printed above its payment terms. */
+export const PO_PAYMENT_MODES = ['CREDIT', 'BANK'] as const;
+export type PoPaymentMode = (typeof PO_PAYMENT_MODES)[number];
+export const PO_PAYMENT_MODE_LABELS: Record<PoPaymentMode, string> = { CREDIT: 'Credit', BANK: 'Bank' };
 export const DEFAULT_QUOTE_VALIDITY_DAYS = 14;
 export const DEFAULT_RFQ_DUE_HOURS = 72;
 export const DEFAULT_PO_DELIVERY_DAYS = 7;

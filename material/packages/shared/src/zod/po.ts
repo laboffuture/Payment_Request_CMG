@@ -5,6 +5,7 @@ import {
   DELIVER_TO,
   PO_DISCOUNT,
   PO_EXTRA_CHARGES,
+  PO_PAYMENT_MODES,
   PO_ROUND_OFF,
   TAX_MODES,
   VENDOR_DOC_TYPES,
@@ -80,6 +81,10 @@ export const upsertPoInput = z.object({
   notes: z.string().trim().max(4000).optional().default(''),
   /** terms & conditions for this order; empty = the company's standard PO terms */
   conditions: z.string().trim().max(8000).optional().default(''),
+  /** Credit or Bank; empty on a PO saved before it was asked */
+  paymentMode: z.enum(PO_PAYMENT_MODES).or(z.literal('')).optional().default(''),
+  /** the vendor's credit period, on a Credit PO */
+  creditDays: z.number().int().min(0).max(365).nullable().optional().default(null),
   taxMode: z.enum(TAX_MODES).default('VAT'),
   /** the currency the order is placed in — the company's is the default */
   currency: z.enum(CURRENCIES).optional(),

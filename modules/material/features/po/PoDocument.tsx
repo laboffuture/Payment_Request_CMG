@@ -4,6 +4,8 @@ import {
   BRAND_LOGO_URL,
   PO_ST,
   TAX_MODE_LABELS,
+  PO_PAYMENT_MODE_LABELS,
+  type PoPaymentMode,
   chipFor,
   type CompanyDto,
   type DeliverTo,
@@ -42,6 +44,9 @@ export interface PoDocumentData {
   notes: string;
   /** written for this order; when empty the company's standard PO terms print */
   conditions?: string;
+  /** Credit or Bank; empty on a PO saved before it was asked, and then not printed */
+  paymentMode?: PoPaymentMode | '';
+  creditDays?: number | null;
   taxMode: TaxMode;
   currency: string;
   projectCodes: string[];
@@ -350,6 +355,17 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
       </table>
 
       <div className="mt-3 text-[13px]">
+        {preview.paymentMode ? (
+          <p className="mb-2">
+            <b>Mode of Payment:</b> {PO_PAYMENT_MODE_LABELS[preview.paymentMode]}
+            {preview.paymentMode === 'CREDIT' ? (
+              <>
+                {' '}
+                · <b>Credit days:</b> {preview.creditDays ?? '—'}
+              </>
+            ) : null}
+          </p>
+        ) : null}
         {sub ? (
           <div className="mb-2">
             <b>Terms &amp; Conditions:</b>
