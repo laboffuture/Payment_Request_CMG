@@ -107,9 +107,22 @@ const DOC_CSS = `
 const COLUMNS = ['S.No', 'Item Name', 'MR No.', 'UOM', 'Qty', 'Rate', 'Amount'];
 const NUMERIC = new Set(['Qty', 'Rate', 'Amount']);
 
+/** The advance procurement can pick on a subcontractor order: 10% to 80%. */
+export const SUB_ADVANCE_PCTS = [10, 20, 30, 40, 50, 60, 70, 80];
+
+/**
+ * A subcontractor order keeps its advance in the PO's payment terms as "Advance 30%".
+ * Anything else (an order made before the choice existed) has no advance picked: null.
+ */
+export const subAdvanceOf = (terms: string | undefined): number | null => {
+  const m = /^Advance (\d+)%$/.exec((terms ?? '').trim());
+  return m && SUB_ADVANCE_PCTS.includes(Number(m[1])) ? Number(m[1]) : null;
+};
+export const subAdvanceTerms = (pct: number) => `Advance ${pct}%`;
+
 /** A subcontractor order prints these payment terms, in place of the PO's own payment terms. */
-export const SUB_PAYMENT_TERMS: [string, string][] = [
-  ['Advance Payment', '10%–50% upon confirmation of the order.'],
+const subPaymentTerms = (advance: number | null): [string, string][] => [
+  ['Advance Payment', `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order.`],
   [
     'Progressive Payment',
     'Based on actual work progress, subject to measurement sheet verification and mutual approval by the Project Manager and Vendor.',
@@ -325,7 +338,7 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
         {sub ? (
           <div className="mb-2">
             <b>Terms &amp; Conditions:</b>
-            {SUB_PAYMENT_TERMS.map(([head, text]) => (
+            {subPaymentTerms(subAdvanceOf(preview.terms)).map(([head, text]) => (
               <p key={head} className="mt-1">
                 <b>{head}:</b> {text}
               </p>

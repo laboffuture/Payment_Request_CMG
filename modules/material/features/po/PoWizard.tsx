@@ -39,7 +39,7 @@ import { useAction } from '@mm/lib/hooks';
 import { unitsOf, useReference } from '@mm/lib/reference';
 import { addDays, fmtDate, money, qty } from '@mm/lib/format';
 import { draftTotals, groupKeyOf, groupRows, usePoDraft, type PoDraftRow } from './draft';
-import { PoDocument } from './PoDocument';
+import { PoDocument, SUB_ADVANCE_PCTS, subAdvanceOf, subAdvanceTerms } from './PoDocument';
 import {
   KIND_TILE,
   PoFilePicker,
@@ -292,6 +292,7 @@ export function PoWizard({
         if (!Number.isFinite(tax) || tax < 0) return toast(`The tax on ${charge.type} cannot be negative`);
       }
       if (isSub) {
+        if (!subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
         for (const [i, w] of work.entries()) {
           const n = `Added line ${i + 1}`;
           if (!w.name.trim()) return toast(`${n}: give the item name`);
@@ -314,6 +315,7 @@ export function PoWizard({
     if (!form.vendorId) return toast(MSG.poNoVendor);
     if (!form.companyId) return toast(MSG.poNoCompany);
     if (revise && !form.revisionReason.trim()) return toast(MSG.poRevisionReason);
+    if (isSubmit && isSub && !subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
     save.mutate(isSubmit);
   };
 
@@ -787,13 +789,29 @@ function StepVendorPrices({
             </label>
 
             {workLines ? (
-              <div className="field">
-                Payment terms
+              <label className="field">
+                Advance payment *
+                <select
+                  value={subAdvanceOf(form.terms) ?? ''}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      terms: e.target.value ? subAdvanceTerms(Number(e.target.value)) : '',
+                    }))
+                  }
+                >
+                  <option value="">Choose advance %</option>
+                  {SUB_ADVANCE_PCTS.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
                 <span className="text-mut font-normal">
-                  A subcontractor order prints the standard subcontractor terms: advance 10%–50%,
-                  progressive payment on measured work, final 10% on handing over.
+                  Printed as the advance upon confirmation of the order; progressive and final
+                  10% payment terms print as standard.
                 </span>
-              </div>
+              </label>
             ) : (
               <label className="field">
                 Payment terms
