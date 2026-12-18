@@ -786,13 +786,23 @@ function StepVendorPrices({
               />
             </label>
 
-            <label className="field">
-              Payment terms
-              <input
-                value={form.terms}
-                onChange={(e) => setForm((f) => ({ ...f, terms: e.target.value }))}
-              />
-            </label>
+            {workLines ? (
+              <div className="field">
+                Payment terms
+                <span className="text-mut font-normal">
+                  A subcontractor order prints the standard subcontractor terms: advance 10%–50%,
+                  progressive payment on measured work, final 10% on handing over.
+                </span>
+              </div>
+            ) : (
+              <label className="field">
+                Payment terms
+                <input
+                  value={form.terms}
+                  onChange={(e) => setForm((f) => ({ ...f, terms: e.target.value }))}
+                />
+              </label>
+            )}
 
             <label className="field">
               Tax type

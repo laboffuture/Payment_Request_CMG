@@ -107,6 +107,19 @@ const DOC_CSS = `
 const COLUMNS = ['S.No', 'Item Name', 'MR No.', 'UOM', 'Qty', 'Rate', 'Amount'];
 const NUMERIC = new Set(['Qty', 'Rate', 'Amount']);
 
+/** A subcontractor order prints these payment terms, in place of the PO's own payment terms. */
+export const SUB_PAYMENT_TERMS: [string, string][] = [
+  ['Advance Payment', '10%–50% upon confirmation of the order.'],
+  [
+    'Progressive Payment',
+    'Based on actual work progress, subject to measurement sheet verification and mutual approval by the Project Manager and Vendor.',
+  ],
+  [
+    'Final Payment',
+    'Balance 10% upon completion of work and submission of the Handing Over Certificate duly signed by the Project Manager.',
+  ],
+];
+
 export function PoDocument({ preview }: { preview: PoDocumentData }) {
   const { company, vendor, lines, totals, taxMode, currency, projectCodes } = preview;
   // The project(s) this order is for, by number and by name. One PO can serve several.
@@ -309,8 +322,23 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
       </table>
 
       <div className="mt-3 text-[13px]">
+        {sub ? (
+          <div className="mb-2">
+            <b>Terms &amp; Conditions:</b>
+            {SUB_PAYMENT_TERMS.map(([head, text]) => (
+              <p key={head} className="mt-1">
+                <b>{head}:</b> {text}
+              </p>
+            ))}
+          </div>
+        ) : null}
         <span>
-          <b>Payment terms:</b> {preview.terms || '—'} · <b>Tax:</b> {TAX_MODE_LABELS[taxMode]}
+          {sub ? null : (
+            <>
+              <b>Payment terms:</b> {preview.terms || '—'} ·{' '}
+            </>
+          )}
+          <b>Tax:</b> {TAX_MODE_LABELS[taxMode]}
           {preview.rfqNo ? (
             <>
               {' '}
