@@ -14,7 +14,7 @@ import {
   type TaxMode,
   type VendorDto,
 } from '@cm/shared';
-import { Fragment } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import { fmtDate, money, qty } from '@mm/lib/format';
 import { useReference } from '@mm/lib/reference';
 
@@ -136,12 +136,24 @@ export const subAdvanceDaysOf = (terms: string | undefined): number | null => {
 export const subAdvanceTerms = (pct: number | null, days: number | null) =>
   pct ? `Advance ${pct}%${days ? ` within ${days} day${days === 1 ? '' : 's'}` : ''}` : '';
 
+/** The payment and terms block: a fixed label column, values lined up beside it. */
+const TERMS_GRID: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: '150px 1fr',
+  columnGap: 12,
+  rowGap: 4,
+  margin: 0,
+};
+const TERMS_LABEL: CSSProperties = { fontWeight: 700, margin: 0 };
+const TERMS_VALUE: CSSProperties = { margin: 0, lineHeight: 1.45 };
+
 /** A subcontractor order prints these payment terms, in place of the PO's own payment terms. */
 const subPaymentTerms = (advance: number | null, days: number | null): [string, string][] => [
   [
     'Advance Payment',
-    `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order.` +
-      (days ? ` (Within ${days} day${days === 1 ? '' : 's'})` : ''),
+    `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order` +
+      (days ? ` (within ${days} day${days === 1 ? '' : 's'})` : '') +
+      '.',
   ],
   [
     'Progressive Payment',
@@ -354,42 +366,56 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
         </tbody>
       </table>
 
-      <div className="mt-3 text-[13px]">
-        {preview.paymentMode ? (
-          <p className="mb-2">
-            <b>Mode of Payment:</b> {PO_PAYMENT_MODE_LABELS[preview.paymentMode]}
-            {preview.paymentMode === 'CREDIT' ? (
-              <>
-                {' '}
-                · <b>Credit days:</b> {preview.creditDays ?? '—'}
-              </>
-            ) : null}
-          </p>
-        ) : null}
-        {sub ? (
-          <div className="mb-2">
-            <b>Terms &amp; Conditions:</b>
-            {subPaymentTerms(subAdvanceOf(preview.terms), subAdvanceDaysOf(preview.terms)).map(([head, text]) => (
-              <p key={head} className="mt-1">
-                <b>{head}:</b> {text}
-              </p>
-            ))}
-          </div>
-        ) : null}
-        <span>
-          {sub ? null : (
+      {/* Payment and terms: labels in one column, values lined up beside them. */}
+      <div className="mt-4 text-[13px]" style={{ breakInside: 'avoid' }}>
+        <dl style={TERMS_GRID}>
+          {preview.paymentMode ? (
             <>
-              <b>Payment terms:</b> {preview.terms || '—'} ·{' '}
-            </>
-          )}
-          <b>Tax:</b> {TAX_MODE_LABELS[taxMode]}
-          {preview.rfqNo ? (
-            <>
-              {' '}
-              · <b>Enquiry:</b> {preview.rfqNo}
+              <dt style={TERMS_LABEL}>Mode of Payment</dt>
+              <dd style={TERMS_VALUE}>{PO_PAYMENT_MODE_LABELS[preview.paymentMode]}</dd>
+              {preview.paymentMode === 'CREDIT' ? (
+                <>
+                  <dt style={TERMS_LABEL}>Credit days</dt>
+                  <dd style={TERMS_VALUE}>
+                    {preview.creditDays != null
+                      ? `${preview.creditDays} ${preview.creditDays === 1 ? 'day' : 'days'}`
+                      : '—'}
+                  </dd>
+                </>
+              ) : null}
             </>
           ) : null}
-        </span>
+          {sub ? null : (
+            <>
+              <dt style={TERMS_LABEL}>Payment terms</dt>
+              <dd style={TERMS_VALUE}>{preview.terms || '—'}</dd>
+            </>
+          )}
+          <dt style={TERMS_LABEL}>Tax</dt>
+          <dd style={TERMS_VALUE}>{TAX_MODE_LABELS[taxMode]}</dd>
+          {preview.rfqNo ? (
+            <>
+              <dt style={TERMS_LABEL}>Enquiry</dt>
+              <dd style={TERMS_VALUE}>{preview.rfqNo}</dd>
+            </>
+          ) : null}
+        </dl>
+
+        {sub ? (
+          <div className="mt-3 pt-2" style={{ borderTop: '1px solid #d0d5dd' }}>
+            <b className="block mb-1">Terms &amp; Conditions</b>
+            <dl style={TERMS_GRID}>
+              {subPaymentTerms(subAdvanceOf(preview.terms), subAdvanceDaysOf(preview.terms)).map(
+                ([head, text]) => (
+                  <Fragment key={head}>
+                    <dt style={TERMS_LABEL}>{head}</dt>
+                    <dd style={TERMS_VALUE}>{text}</dd>
+                  </Fragment>
+                ),
+              )}
+            </dl>
+          </div>
+        ) : null}
       </div>
 
       {preview.conditions || company?.poTerms ? (
