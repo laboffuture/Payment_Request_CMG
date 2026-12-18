@@ -1016,26 +1016,39 @@ function QsPanel({ mr }: { mr: MrDetailDto }) {
     [mr.lines],
   );
 
-  const [review, setReview] = useState<Record<string, ReviewRow>>(() => reviewFrom(active));
-  const [split, setSplit] = useState<Record<string, SplitRow>>(() =>
-    Object.fromEntries(
-      active.map((line) => {
-        // Prototype default: take what the store has, buy the rest.
-        const store = line.storeQty ?? Math.min(line.qty, Math.max(0, line.available));
-        const po = line.poQty ?? line.qty - store;
-        return [
-          line.id,
-          { storeQty: String(store), poQty: String(po), qsRemark: line.qsRemark },
-        ];
-      }),
-    ),
+  // Only what QS has changed is kept here. Every item on the MR gets a row from its
+  // current state, so an item QS adds while the page is open is in the split too
+  // (once it was left out and approved with nothing to buy).
+  const [reviewEdits, setReview] = useState<Record<string, ReviewRow>>({});
+  const [splitEdits, setSplit] = useState<Record<string, SplitRow>>({});
+
+  const review = useMemo(() => {
+    const fresh = reviewFrom(active);
+    return Object.fromEntries(active.map((l) => [l.id, reviewEdits[l.id] ?? fresh[l.id]!]));
+  }, [active, reviewEdits]);
+  const split = useMemo(
+    () =>
+      Object.fromEntries(
+        active.map((line) => {
+          const edited = splitEdits[line.id];
+          if (edited) return [line.id, edited];
+          // Prototype default: take what the store has, buy the rest.
+          const store = line.storeQty ?? Math.min(line.qty, Math.max(0, line.available));
+          const po = line.poQty || line.qty - store;
+          return [
+            line.id,
+            { storeQty: String(store), poQty: String(po), qsRemark: line.qsRemark },
+          ];
+        }),
+      ) as Record<string, SplitRow>,
+    [active, splitEdits],
   );
 
   const patchReview = (id: string, change: Partial<ReviewRow>) =>
-    setReview((rows) => ({ ...rows, [id]: { ...rows[id]!, ...change } }));
+    setReview((rows) => ({ ...rows, [id]: { ...(rows[id] ?? review[id]!), ...change } }));
 
   const patch = (id: string, change: Partial<SplitRow>) =>
-    setSplit((rows) => ({ ...rows, [id]: { ...rows[id]!, ...change } }));
+    setSplit((rows) => ({ ...rows, [id]: { ...(rows[id] ?? split[id]!), ...change } }));
 
   const columns: Column<MrLineDetailDto>[] = [
     ...reviewColumns(review, patchReview, true).slice(0, 4),

@@ -1673,6 +1673,19 @@ export async function qsApprove(
     const byId = new Map(active.map((l) => [String(l._id), l]));
     const lookups = await buildLookups();
 
+    // Every item on the MR must be in the split. One QS added after the page opened
+    // would otherwise be approved with nothing for the store or a PO, and never reach
+    // procurement.
+    const inSplit = new Set(input.lines.map((row) => row.id));
+    const missing = active.filter((l) => !inSplit.has(String(l._id)));
+    if (missing.length) {
+      throw conflict(
+        `The MR has changed since this page was opened: ${missing
+          .map((l) => lineName(l.toObject(), lookups))
+          .join(', ')} ${missing.length === 1 ? 'is' : 'are'} not in the split. Reload the page and check the split again.`,
+      );
+    }
+
     // Validate the whole split before writing any of it. QS may have revised
     // the quantity on the way through, so the split is judged against the
     // quantity QS is approving, not the one that arrived.
