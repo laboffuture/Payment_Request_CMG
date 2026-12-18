@@ -110,19 +110,34 @@ const NUMERIC = new Set(['Qty', 'Rate', 'Amount']);
 /** The advance procurement can pick on a subcontractor order: 10% to 80%. */
 export const SUB_ADVANCE_PCTS = [10, 20, 30, 40, 50, 60, 70, 80];
 
+/** Within how many days the advance is paid. */
+export const SUB_ADVANCE_DAYS = [1, 2, 3, 5, 7, 10, 15, 21, 30];
+
 /**
- * A subcontractor order keeps its advance in the PO's payment terms as "Advance 30%".
- * Anything else (an order made before the choice existed) has no advance picked: null.
+ * A subcontractor order keeps its advance in the PO's payment terms as
+ * "Advance 30% within 7 days" ("Advance 30%" before the days were asked).
+ * Anything else (an order made before the choice existed) has nothing picked: null.
  */
+const parseAdvance = (terms: string | undefined) =>
+  /^Advance (\d+)%(?: within (\d+) days?)?$/.exec((terms ?? '').trim());
 export const subAdvanceOf = (terms: string | undefined): number | null => {
-  const m = /^Advance (\d+)%$/.exec((terms ?? '').trim());
+  const m = parseAdvance(terms);
   return m && SUB_ADVANCE_PCTS.includes(Number(m[1])) ? Number(m[1]) : null;
 };
-export const subAdvanceTerms = (pct: number) => `Advance ${pct}%`;
+export const subAdvanceDaysOf = (terms: string | undefined): number | null => {
+  const m = parseAdvance(terms);
+  return m?.[2] && SUB_ADVANCE_DAYS.includes(Number(m[2])) ? Number(m[2]) : null;
+};
+export const subAdvanceTerms = (pct: number | null, days: number | null) =>
+  pct ? `Advance ${pct}%${days ? ` within ${days} day${days === 1 ? '' : 's'}` : ''}` : '';
 
 /** A subcontractor order prints these payment terms, in place of the PO's own payment terms. */
-const subPaymentTerms = (advance: number | null): [string, string][] => [
-  ['Advance Payment', `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order.`],
+const subPaymentTerms = (advance: number | null, days: number | null): [string, string][] => [
+  [
+    'Advance Payment',
+    `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order.` +
+      (days ? ` (Within ${days} day${days === 1 ? '' : 's'})` : ''),
+  ],
   [
     'Progressive Payment',
     'Based on actual work progress, subject to measurement sheet verification and mutual approval by the Project Manager and Vendor.',
@@ -338,7 +353,7 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
         {sub ? (
           <div className="mb-2">
             <b>Terms &amp; Conditions:</b>
-            {subPaymentTerms(subAdvanceOf(preview.terms)).map(([head, text]) => (
+            {subPaymentTerms(subAdvanceOf(preview.terms), subAdvanceDaysOf(preview.terms)).map(([head, text]) => (
               <p key={head} className="mt-1">
                 <b>{head}:</b> {text}
               </p>

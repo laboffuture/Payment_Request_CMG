@@ -39,7 +39,14 @@ import { useAction } from '@mm/lib/hooks';
 import { unitsOf, useReference } from '@mm/lib/reference';
 import { addDays, fmtDate, money, qty } from '@mm/lib/format';
 import { draftTotals, groupKeyOf, groupRows, usePoDraft, type PoDraftRow } from './draft';
-import { PoDocument, SUB_ADVANCE_PCTS, subAdvanceOf, subAdvanceTerms } from './PoDocument';
+import {
+  PoDocument,
+  SUB_ADVANCE_DAYS,
+  SUB_ADVANCE_PCTS,
+  subAdvanceDaysOf,
+  subAdvanceOf,
+  subAdvanceTerms,
+} from './PoDocument';
 import {
   KIND_TILE,
   PoFilePicker,
@@ -293,6 +300,7 @@ export function PoWizard({
       }
       if (isSub) {
         if (!subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
+        if (!subAdvanceDaysOf(form.terms)) return toast('Choose within how many days the advance is paid');
         for (const [i, w] of work.entries()) {
           const n = `Added line ${i + 1}`;
           if (!w.name.trim()) return toast(`${n}: give the item name`);
@@ -316,6 +324,9 @@ export function PoWizard({
     if (!form.companyId) return toast(MSG.poNoCompany);
     if (revise && !form.revisionReason.trim()) return toast(MSG.poRevisionReason);
     if (isSubmit && isSub && !subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
+    if (isSubmit && isSub && !subAdvanceDaysOf(form.terms)) {
+      return toast('Choose within how many days the advance is paid');
+    }
     save.mutate(isSubmit);
   };
 
@@ -789,29 +800,51 @@ function StepVendorPrices({
             </label>
 
             {workLines ? (
-              <label className="field">
-                Advance payment *
-                <select
-                  value={subAdvanceOf(form.terms) ?? ''}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      terms: e.target.value ? subAdvanceTerms(Number(e.target.value)) : '',
-                    }))
-                  }
-                >
-                  <option value="">Choose advance %</option>
-                  {SUB_ADVANCE_PCTS.map((pct) => (
-                    <option key={pct} value={pct}>
-                      {pct}%
-                    </option>
-                  ))}
-                </select>
-                <span className="text-mut font-normal">
-                  Printed as the advance upon confirmation of the order; progressive and final
-                  10% payment terms print as standard.
-                </span>
-              </label>
+              <>
+                <label className="field">
+                  Advance payment *
+                  <select
+                    value={subAdvanceOf(form.terms) ?? ''}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        terms: subAdvanceTerms(Number(e.target.value) || null, subAdvanceDaysOf(f.terms)),
+                      }))
+                    }
+                  >
+                    <option value="">Choose advance %</option>
+                    {SUB_ADVANCE_PCTS.map((pct) => (
+                      <option key={pct} value={pct}>
+                        {pct}%
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-mut font-normal">
+                    Printed as the advance upon confirmation of the order; progressive and final
+                    10% payment terms print as standard.
+                  </span>
+                </label>
+                <label className="field">
+                  Advance paid within *
+                  <select
+                    value={subAdvanceDaysOf(form.terms) ?? ''}
+                    disabled={!subAdvanceOf(form.terms)}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        terms: subAdvanceTerms(subAdvanceOf(f.terms), Number(e.target.value) || null),
+                      }))
+                    }
+                  >
+                    <option value="">Choose days</option>
+                    {SUB_ADVANCE_DAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {d} {d === 1 ? 'day' : 'days'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
             ) : (
               <label className="field">
                 Payment terms
