@@ -1,4 +1,5 @@
 "use client";
+import{sheetDateText}from"../lib/sheet-dates";
 import{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState}from"react";
 
 export type RoleType="Group"|"Vertical"|"Function"|"Support";
@@ -101,7 +102,8 @@ export const photoUrl=(e:{id:string;photoAt:string})=>
   e.photoAt?`/api/workforce/photo?employeeId=${encodeURIComponent(e.id)}&v=${encodeURIComponent(e.photoAt)}`:"";
 
 export const csv=(rows:(string|number)[][],name:string)=>{
-  const body=rows.map(r=>r.map(c=>{const v=String(c??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}).join(",")).join("\n");
+  // dates read day-month-year in the file (18-12-2026), not year-month-day
+  const body=rows.map(r=>r.map(c=>{const v=String(sheetDateText(c)??c??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}).join(",")).join("\n");
   const url=URL.createObjectURL(new Blob([body],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)};
 

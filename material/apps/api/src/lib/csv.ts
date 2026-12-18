@@ -4,6 +4,8 @@
  * UTF-8 BOM so Excel opens the file in the right encoding (§9).
  */
 
+import { sheetDateText } from './sheetDate.js';
+
 /** Prototype: csvParse — quoted fields, doubled quotes, CR/LF, BOM stripped. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -50,8 +52,9 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((x) => x.trim() !== ''));
 }
 
+// A date reads day-month-year in the file (18-12-2026), not year-month-day.
 const quote = (value: unknown): string =>
-  `"${String(value ?? '').replace(/"/g, '""')}"`;
+  `"${String(sheetDateText(value) ?? value ?? '').replace(/"/g, '""')}"`;
 
 export const csvRow = (values: readonly unknown[]): string =>
   values.map(quote).join(',');
