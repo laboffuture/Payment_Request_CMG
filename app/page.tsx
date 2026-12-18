@@ -137,15 +137,20 @@ export default function Home(){
    const t=setInterval(loadPayments,60000);window.addEventListener("focus",loadPayments);
    return()=>{clearInterval(t);window.removeEventListener("focus",loadPayments)}},[userEmail,loadPayments]);
  const openRequest=(p:Payment)=>{setDrawer(p);loadPayments()};
- const filtered=useMemo(()=>payments.filter(p=>(!companyPicks.length||companyPicks.includes(p.company))&&matchesPayment(p,search)),[payments,companyPicks,search]);
+ /* The dashboards and the requests list follow the company picker alone. The search box
+    belongs to the Payments screen, and it is remembered for the tab - so text left in it
+    was also narrowing every dashboard, which then read 0 everywhere with no search box in
+    sight to explain it, and a refresh kept it that way. */
+ const byCompany=useMemo(()=>payments.filter(p=>!companyPicks.length||companyPicks.includes(p.company)),[payments,companyPicks]);
+ const filtered=useMemo(()=>byCompany.filter(p=>matchesPayment(p,search)),[byCompany,search]);
  /* A requestor sees the requests they raised. raisedBy is written server-side from the
     session, so it cannot be spoofed by the browser. Requests created before this was
     recorded carry an empty value and belong to nobody. */
  /* A department head's register is his department's, and the server has already narrowed
     it to that - so narrowing again to his own address here would hide the very requests
     the role exists to read. Everybody else still sees only what they raised. */
- const mine=useMemo(()=>role==="Department Head"?filtered
-   :filtered.filter(p=>(p.raisedBy||"")===userEmail),[filtered,userEmail,role]);
+ const mine=useMemo(()=>role==="Department Head"?byCompany
+   :byCompany.filter(p=>(p.raisedBy||"")===userEmail),[byCompany,userEmail,role]);
  /* Tasks, and the same work seen by day, week or month - one menu entry with the view
     chosen inside, rather than four entries onto the same register. */
  const flash=(x:string)=>{setToast(x);setTimeout(()=>setToast(""),2500)};
@@ -317,10 +322,10 @@ export default function Home(){
  {active==="material"&&<MaterialScreen/>}
  
  {active==="dashboard"&&(role==="Requestor"?<RequestorDashboard rows={mine} open={openRequest} create={()=>setForm(true)} go={setActive}/>:(()=>{
-   const main=role==="Accountant"||role==="Auditor"?<RoleDashboard role={role} payments={filtered} auditTasks={auditTasks} open={openRequest} go={setActive}/>:<Dashboard payments={filtered} go={setActive}/>;
+   const main=role==="Accountant"||role==="Auditor"?<RoleDashboard role={role} payments={byCompany} auditTasks={auditTasks} open={openRequest} go={setActive}/>:<Dashboard payments={byCompany} go={setActive}/>;
    /* The breakdown tabs sit over the existing dashboard for the roles that read the money. */
-   return BREAKDOWN_ROLES.includes(role)?<DashboardBreakdowns payments={filtered} open={p=>openRequest(p as Payment)}>{main}</DashboardBreakdowns>:main})())}
- {active==="requests"&&<RequestorWorkspace rows={role==="Requestor"?mine:filtered} open={openRequest} create={()=>setForm(true)} scope={role==="Department Head"?"department":"own"}/>}
+   return BREAKDOWN_ROLES.includes(role)?<DashboardBreakdowns payments={byCompany} open={p=>openRequest(p as Payment)}>{main}</DashboardBreakdowns>:main})())}
+ {active==="requests"&&<RequestorWorkspace rows={role==="Requestor"?mine:byCompany} open={openRequest} create={()=>setForm(true)} scope={role==="Department Head"?"department":"own"}/>}
  {active==="payments"&&<PaymentWorkbench departments={departments} companies={companies.map(c=>c.name)} onDelete={removeRequest} rows={filtered} role={role} search={search} setSearch={setSearch} open={openRequest} create={()=>setForm(true)}/>}
  {active==="consolidated"&&<ConsolidatedPayments flash={flash} open={id=>{const p=payments.find(x=>x.id===id);if(p)openRequest(p)}}/>}
  {active==="scheduled"&&<ScheduledPayments role={role} flash={flash}/>}
