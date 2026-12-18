@@ -888,16 +888,20 @@ function StepVendorPrices({
 
             <label className="field">
               Credit days{form.paymentMode === 'CREDIT' ? ' *' : ''}
+              {/* A plain text box, digits only: it types the same in every browser, with no
+                  spinner arrows. */}
               <input
-                type="number"
-                min={0}
-                max={365}
-                step={1}
+                type="text"
                 inputMode="numeric"
-                placeholder={form.paymentMode === 'CREDIT' ? 'e.g. 30' : 'Only for Credit'}
+                maxLength={3}
+                autoComplete="off"
+                placeholder={form.paymentMode === 'CREDIT' ? 'Type days, e.g. 30' : 'Only for Credit'}
                 disabled={form.paymentMode !== 'CREDIT'}
                 value={form.paymentMode === 'CREDIT' ? form.creditDays : ''}
-                onChange={(e) => setForm((f) => ({ ...f, creditDays: e.target.value }))}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                  setForm((f) => ({ ...f, creditDays: digits }));
+                }}
               />
             </label>
 
