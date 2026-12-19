@@ -154,6 +154,16 @@ export async function GET(req:Request){
         canDelete:mayDelete(v,actor.roles)});
     }
     const lock=await companyLock(actor);
+    /* The whole register, every field, for the Excel download. Procurement (and the
+       Administrator) only - they hold the full bank details on screen already. Each download
+       is written to the audit trail. */
+    if(url.searchParams.get("export")==="1"){
+      if(!isProcurement(actor.roles))return bad("Only procurement can download the Vendor Master.",403);
+      const all=(await db.select().from(wfVendorMaster).orderBy(asc(wfVendorMaster.vendorCode)))
+        .filter(v=>inCompany(lock,{id:v.companyId,name:v.companyName}));
+      await writeWithAudit([],actor.name||actor.email,"vendor","export","Vendor master downloaded",`${all.length} vendors`);
+      return Response.json({vendors:all});
+    }
     const rows=(await db.select({id:wfVendorMaster.id,vendorCode:wfVendorMaster.vendorCode,status:wfVendorMaster.status,
       legalName:wfVendorMaster.legalName,tradeName:wfVendorMaster.tradeName,vendorType:wfVendorMaster.vendorType,
       vendorCategory:wfVendorMaster.vendorCategory,companyId:wfVendorMaster.companyId,companyName:wfVendorMaster.companyName,
@@ -161,7 +171,8 @@ export async function GET(req:Request){
       gstin:wfVendorMaster.gstin,pan:wfVendorMaster.pan,statusNote:wfVendorMaster.statusNote,createdBy:wfVendorMaster.createdBy,
       updatedAt:wfVendorMaster.updatedAt}).from(wfVendorMaster).orderBy(desc(wfVendorMaster.updatedAt)))
       .filter(v=>inCompany(lock,{id:v.companyId,name:v.companyName}));
-    return Response.json({vendors:rows,choices:await choices(db),roles:actor.roles,canCreate:isProcurement(actor.roles)});
+    return Response.json({vendors:rows,choices:await choices(db),roles:actor.roles,canCreate:isProcurement(actor.roles),
+      canDownload:isProcurement(actor.roles)});
   }catch(e){return oops(e)}}
 
 /* A new vendor, as a draft (`action` omitted), or a document added to one (`action: "upload"`). */

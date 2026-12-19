@@ -6,7 +6,7 @@
    the server checks every one of them again. */
 
 import{useMemo,useState}from"react";
-import{ArrowRight,CheckCircle2,FileText,Plus,RotateCcw,Search,Trash2,Upload,X}from"lucide-react";
+import{ArrowRight,CheckCircle2,Download,FileText,Plus,RotateCcw,Search,Trash2,Upload,X}from"lucide-react";
 import{useAsync}from"./workforce-store";
 import{Empty,ErrorBlock,Loading}from"./WorkforceShared";
 import{stamp}from"../lib/stamp";
@@ -14,6 +14,7 @@ import{ACCOUNT_TYPES,BANK_PROOF,COUNTRIES,FIELDS,FLOW,GST_REG_TYPES,HOLDS,MOVE,P
   STATES_BY_COUNTRY,VENDOR_SOURCES,VENDOR_TYPES,WAITING_ON,YES_NO,YES_NO_NA,isRequired,missingFields,termDays}from"../lib/vendor-master";
 import type{Choices,Field,Move,Section,VendorStatus}from"../lib/vendor-master";
 import{useRemembered}from"../lib/remembered";
+import{downloadXlsx}from"../lib/sheet-download";
 
 type Vendor=Record<string,string>&{id:string;vendorCode:string;status:VendorStatus;legalName:string};
 type Doc={id:string;kind:string;fileName:string;mime:string;bytes:number;uploadedBy:string;uploadedAt:string};
@@ -40,13 +41,25 @@ async function pullIntoMaterial(){
 const OTHER=["Returned","Rejected",...HOLDS] as VendorStatus[];
 const tone=(s:string)=>s==="Active"?"ok":["Rejected","Blocked"].includes(s)?"bad":s==="Returned"?"warn":
   ["Suspended","Inactive","Expired"].includes(s)?"off":"wait";
+/* The Excel download: every field of the vendors on screen (the status and search apply),
+   in the order of the form, the company by name. */
+async function downloadVendors(ids:Set<string>,label:string){
+  const{vendors}=await call<{vendors:Vendor[]}>(`${API}?export=1`);
+  const rows=vendors.filter(v=>ids.has(v.id));
+  const fields=FIELDS.filter(f=>f.key!=="companyId");
+  const columns=["Vendor ID","Status","Company / entity",...fields.map(f=>f.label),"Status note","Registered by","Last updated"];
+  const day=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+  downloadXlsx(`vendor-master${label?"-"+label.toLowerCase().replace(/[^a-z0-9]+/g,"-"):""}-${day}.xlsx`,"Vendor Master",columns,
+    rows.map(v=>[v.vendorCode,v.status,v.companyName,...fields.map(f=>v[f.key]??""),v.statusNote??"",v.createdBy??"",v.updatedAt??""]));
+  return rows.length}
+
 const blank=():Record<string,string>=>Object.fromEntries(FIELDS.map(f=>[f.key,f.key==="country"?"India":""]));
 
 export default function VendorMaster({flash}:{flash?:(m:string)=>void}){
   const[status,setStatus]=useRemembered<string>("pay.vendors.status",""),[q,setQ]=useRemembered("pay.vendors.q",""),[open,setOpen]=useState<string|null>(null),
-    [adding,setAdding]=useState(false),[version,setVersion]=useState(0);
+    [adding,setAdding]=useState(false),[version,setVersion]=useState(0),[exporting,setExporting]=useState(false);
   const reload=()=>setVersion(v=>v+1);
-  const{data,loading,error}=useAsync(()=>call<{vendors:Vendor[];choices:Lists;canCreate:boolean}>(API),[version]);
+  const{data,loading,error}=useAsync(()=>call<{vendors:Vendor[];choices:Lists;canCreate:boolean;canDownload?:boolean}>(API),[version]);
   const vendors=useMemo(()=>data?.vendors||[],[data]);
   const counts=useMemo(()=>{const c:Record<string,number>={};vendors.forEach(v=>c[v.status]=(c[v.status]||0)+1);return c},[vendors]);
   const term=q.trim().toLowerCase();
@@ -75,6 +88,13 @@ export default function VendorMaster({flash}:{flash?:(m:string)=>void}){
           <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Vendor ID, name, company, GSTIN or city"/>
           {q&&<button onClick={()=>setQ("")} aria-label="Clear search"><X/></button>}</label>
         {status&&<button className="ghost" onClick={()=>setStatus("")}>Show all</button>}
+        {data?.canDownload&&<button className="ghost" disabled={exporting||!rows.length}
+          title={`Download these ${rows.length} vendors, with every detail, as an Excel file`}
+          onClick={async()=>{setExporting(true);
+            try{const n=await downloadVendors(new Set(rows.map(v=>v.id)),status);flash?.(`${n} vendors downloaded`)}
+            catch(e){flash?.(e instanceof Error?e.message:"The download did not go through")}
+            finally{setExporting(false)}}}>
+          <Download/>{exporting?"Preparing…":"Download Excel"}</button>}
       </header>
       {error?<ErrorBlock message={error} retry={reload}/>
       :loading&&!data?<Loading label="Loading the vendor master"/>
