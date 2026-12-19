@@ -85,6 +85,10 @@ export const upsertPoInput = z.object({
   paymentMode: z.enum(PO_PAYMENT_MODES).or(z.literal('')).optional().default(''),
   /** the vendor's credit period, on a Credit PO */
   creditDays: z.number().int().min(0).max(365).nullable().optional().default(null),
+  /** an advance on a purchase order, as % of the order; null = none */
+  advancePct: z.number().int().min(1).max(100).nullable().optional().default(null),
+  /** within how many days the advance is paid */
+  advanceDays: z.number().int().min(1).max(365).nullable().optional().default(null),
   taxMode: z.enum(TAX_MODES).default('VAT'),
   /** the currency the order is placed in — the company's is the default */
   currency: z.enum(CURRENCIES).optional(),

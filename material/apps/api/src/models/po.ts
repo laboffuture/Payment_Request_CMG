@@ -56,6 +56,11 @@ export interface IPo extends Timestamped {
   paymentMode: '' | 'CREDIT' | 'BANK';
   /** the vendor's credit period in days, on a Credit PO */
   creditDays: number | null;
+  /** an advance on a purchase order, as % of the order; null = no advance (a subcontractor
+   *  order keeps its advance in its payment terms instead) */
+  advancePct: number | null;
+  /** within how many days the advance is paid */
+  advanceDays: number | null;
   taxMode: TaxMode;
   /** the currency the order is placed in; the company's is the default */
   currency: string;
@@ -115,6 +120,8 @@ const poSchema = new Schema<IPo>(
     conditions: { type: String, default: '' },
     paymentMode: { type: String, enum: ['', 'CREDIT', 'BANK'], default: '' },
     creditDays: { type: Number, default: null, min: 0, max: 365 },
+    advancePct: { type: Number, default: null, min: 1, max: 100 },
+    advanceDays: { type: Number, default: null, min: 1, max: 365 },
     taxMode: { type: String, enum: TAX_MODES, default: 'VAT' },
     currency: { type: String, enum: CURRENCIES, default: DEFAULT_CURRENCY },
     reason: { type: String, default: '' },

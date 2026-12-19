@@ -86,6 +86,9 @@ interface PoFormState {
   paymentMode: PoPaymentMode | '';
   /** typed as text; a whole number of days, on a Credit PO */
   creditDays: string;
+  /** a purchase order's advance: % of the order and within how many days; '' = none */
+  advancePct: string;
+  advanceDays: string;
   taxMode: TaxMode;
   reason: string;
   revisionReason: string;
@@ -125,6 +128,8 @@ export function PoWizard({
     conditions: existing?.conditions ?? '',
     paymentMode: existing?.paymentMode ?? '',
     creditDays: existing?.creditDays != null ? String(existing.creditDays) : '',
+    advancePct: existing?.advancePct ? String(existing.advancePct) : '',
+    advanceDays: existing?.advancePct && existing.advanceDays ? String(existing.advanceDays) : '',
     taxMode: (existing?.taxMode ?? defaultCompany?.taxMode ?? 'VAT') as TaxMode,
     reason: existing?.reason || PO_DIRECT_REASONS[0],
     revisionReason: '',
@@ -199,6 +204,7 @@ export function PoWizard({
     conditions: form.conditions,
     paymentMode: form.paymentMode,
     creditDays: creditDaysOf(form),
+    ...advanceOf(form, isSub),
     taxMode: form.taxMode,
     reason: form.reason,
     charges,
@@ -297,6 +303,9 @@ export function PoWizard({
       if (!form.companyId) return toast(MSG.poNoCompanyShort);
       const paymentProblem = paymentModeProblem(form);
       if (paymentProblem) return toast(paymentProblem);
+      if (!isSub && form.advancePct && !form.advanceDays) {
+        return toast('Choose within how many days the advance is paid');
+      }
       for (const group of grouped) {
         if (!(group.rate > 0)) return toast(MSG.poRateRequired(group.itemName));
       }
@@ -337,6 +346,9 @@ export function PoWizard({
     if (!form.companyId) return toast(MSG.poNoCompany);
     if (revise && !form.revisionReason.trim()) return toast(MSG.poRevisionReason);
     if (isSubmit && paymentModeProblem(form)) return toast(paymentModeProblem(form)!);
+    if (isSubmit && !isSub && form.advancePct && !form.advanceDays) {
+      return toast('Choose within how many days the advance is paid');
+    }
     if (isSubmit && isSub && !subAdvanceOf(form.terms)) return toast('Choose the advance payment %');
     if (isSubmit && isSub && !subAdvanceDaysOf(form.terms)) {
       return toast('Choose within how many days the advance is paid');
@@ -860,13 +872,53 @@ function StepVendorPrices({
                 </label>
               </>
             ) : (
-              <label className="field">
-                Payment terms
-                <input
-                  value={form.terms}
-                  onChange={(e) => setForm((f) => ({ ...f, terms: e.target.value }))}
-                />
-              </label>
+              <>
+                <label className="field">
+                  Advance payment
+                  <select
+                    value={form.advancePct}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        advancePct: e.target.value,
+                        advanceDays: e.target.value ? f.advanceDays : '',
+                      }))
+                    }
+                  >
+                    <option value="">No advance</option>
+                    {SUB_ADVANCE_PCTS.map((pct) => (
+                      <option key={pct} value={pct}>
+                        {pct}%
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-mut font-normal">
+                    Printed as the advance upon confirmation of the order.
+                  </span>
+                </label>
+                <label className="field">
+                  Advance paid within{form.advancePct ? ' *' : ''}
+                  <select
+                    value={form.advanceDays}
+                    disabled={!form.advancePct}
+                    onChange={(e) => setForm((f) => ({ ...f, advanceDays: e.target.value }))}
+                  >
+                    <option value="">{form.advancePct ? 'Choose days' : 'Only with an advance'}</option>
+                    {SUB_ADVANCE_DAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {d} {d === 1 ? 'day' : 'days'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Payment terms
+                  <input
+                    value={form.terms}
+                    onChange={(e) => setForm((f) => ({ ...f, terms: e.target.value }))}
+                  />
+                </label>
+              </>
             )}
 
             <label className="field">
@@ -1269,6 +1321,7 @@ function StepReview({
           conditions: form.conditions,
           paymentMode: form.paymentMode,
           creditDays: creditDaysOf(form),
+          ...advanceOf(form, false), // the print leaves it out on a subcontractor order
           taxMode: form.taxMode,
           currency,
           projectCodes: [...new Set(rows.map((r) => r.projectCode))],
@@ -2017,6 +2070,15 @@ function creditDaysOf(form: Pick<PoFormState, 'paymentMode' | 'creditDays'>): nu
   if (form.paymentMode !== 'CREDIT' || !form.creditDays.trim()) return null;
   const n = Number(form.creditDays);
   return Number.isInteger(n) ? n : null;
+}
+
+/** The advance to save: on a purchase order only (a subcontractor order keeps it in its terms). */
+function advanceOf(
+  form: Pick<PoFormState, 'advancePct' | 'advanceDays'>,
+  isSub: boolean,
+): { advancePct: number | null; advanceDays: number | null } {
+  const pct = isSub ? 0 : Number(form.advancePct) || 0;
+  return { advancePct: pct || null, advanceDays: pct ? Number(form.advanceDays) || null : null };
 }
 
 /** What is missing in the mode of payment, or null when it is complete. */

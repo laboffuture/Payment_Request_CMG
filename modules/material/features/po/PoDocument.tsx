@@ -47,6 +47,9 @@ export interface PoDocumentData {
   /** Credit or Bank; empty on a PO saved before it was asked, and then not printed */
   paymentMode?: PoPaymentMode | '';
   creditDays?: number | null;
+  /** a purchase order's advance, as % of the order; null or absent = none */
+  advancePct?: number | null;
+  advanceDays?: number | null;
   taxMode: TaxMode;
   currency: string;
   projectCodes: string[];
@@ -112,8 +115,8 @@ const DOC_CSS = `
 const COLUMNS = ['S.No', 'Item Name', 'MR No.', 'UOM', 'Qty', 'Rate', 'Amount'];
 const NUMERIC = new Set(['Qty', 'Rate', 'Amount']);
 
-/** The advance procurement can pick on a subcontractor order: 10% to 80%. */
-export const SUB_ADVANCE_PCTS = [10, 20, 30, 40, 50, 60, 70, 80];
+/** The advance procurement can pick on a PO (subcontractor or purchase): 10% to 100%. */
+export const SUB_ADVANCE_PCTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 /** Within how many days the advance is paid. */
 export const SUB_ADVANCE_DAYS = [1, 2, 3, 5, 7, 10, 15, 21, 30];
@@ -147,14 +150,21 @@ const TERMS_GRID: CSSProperties = {
 const TERMS_LABEL: CSSProperties = { fontWeight: 700, margin: 0 };
 const TERMS_VALUE: CSSProperties = { margin: 0, lineHeight: 1.45 };
 
-/** A subcontractor order prints these payment terms, in place of the PO's own payment terms. */
+/** "30% upon confirmation of the order (within 7 days)." */
+const advanceText = (advance: number | null, days: number | null) =>
+  `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order` +
+  (days ? ` (within ${days} day${days === 1 ? '' : 's'})` : '') +
+  '.';
+
+/**
+ * A subcontractor order prints these payment terms, in place of the PO's own payment terms.
+ * With the whole amount paid in advance nothing is left to pay later, so only the advance prints.
+ */
 const subPaymentTerms = (advance: number | null, days: number | null): [string, string][] => [
-  [
-    'Advance Payment',
-    `${advance ? `${advance}%` : '10%–50%'} upon confirmation of the order` +
-      (days ? ` (within ${days} day${days === 1 ? '' : 's'})` : '') +
-      '.',
-  ],
+  ['Advance Payment', advanceText(advance, days)],
+  ...(advance === 100 ? [] : SUB_LATER_TERMS),
+];
+const SUB_LATER_TERMS: [string, string][] = [
   [
     'Progressive Payment',
     'Based on actual work progress, subject to measurement sheet verification and mutual approval by the Project Manager and Vendor.',
@@ -383,6 +393,14 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
                   </dd>
                 </>
               ) : null}
+            </>
+          ) : null}
+          {!sub && preview.advancePct ? (
+            <>
+              <dt style={TERMS_LABEL}>Advance Payment</dt>
+              <dd style={TERMS_VALUE}>
+                {advanceText(preview.advancePct, preview.advanceDays ?? null)}
+              </dd>
             </>
           ) : null}
           {sub ? null : (

@@ -375,6 +375,10 @@ export interface PoDto extends Doc {
   paymentMode: PoPaymentMode | '';
   /** the vendor's credit period in days, on a Credit PO */
   creditDays: number | null;
+  /** an advance on a purchase order, as % of the order; null = none */
+  advancePct: number | null;
+  /** within how many days the advance is paid */
+  advanceDays: number | null;
   taxMode: TaxMode;
   /** the currency this order is placed in */
   currency: Currency;
