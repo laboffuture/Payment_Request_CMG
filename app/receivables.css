@@ -301,6 +301,11 @@
 .recv-head .recv-search input{height:100%;padding:0;font-size:12.5px;line-height:1;min-width:0}
 .recv-head .recv-search input::placeholder{color:#98a2b3}
 .recv-head .ghost{height:36px;padding:0 12px;font-size:12px;box-sizing:border-box}
+/* A header button with an icon (Vendor Master's Download Excel): icon and label on one line,
+   the icon the size of the search box's. */
+.recv-head .ghost{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1}
+.recv-head .ghost svg{width:15px;height:15px;flex:none}
+.recv-head .ghost:disabled{opacity:.55;cursor:default;border-color:var(--line,#e4e7ec);color:var(--muted,#667085)}
 @media(max-width:640px){.recv-head .recv-search{flex-basis:100%}}
 
 /* Audit's "send back for correction": a framed panel of its own under the verify button,
