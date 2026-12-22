@@ -1,7 +1,7 @@
 "use client";
 import{BudgetBox}from"./JobBudget";
-import{actsAsRequestor}from"../lib/roles";
-import{DEPT_PRIORITIES,DEPT_PRIORITY_ROLES,EXPENSES_BOOKED,FINANCE_STAGES,PAID_STAGES,STAGES as stages,paidOf,priorityOpen,remainingOf,stageIndex}from"../lib/payment-stages";
+import{PAYMENT_QS,actsAsRequestor}from"../lib/roles";
+import{DEPT_PRIORITIES,DEPT_PRIORITY_ROLES,EXPENSES_BOOKED,FINANCE_STAGES,PAID_STAGES,QS_VERIFICATION,paidOf,priorityOpen,remainingOf,stageIndexFor,stagesFor}from"../lib/payment-stages";
 import type{PartPayment}from"../lib/payment-stages";
 import{FIELD_ORDER,labelFor,ruleFor,fieldsFor,choicesFor,isExpenseSubmission}from"../lib/payment-fields";
 import{ExpenseBreakupView}from"./ExpenseBreakup";
@@ -87,9 +87,11 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
    const isUploader=(!!meName&&by===meName)||(!!meEmail&&by===meEmail);
    return isOwnRequest||isUploader||actsAsRequestor(role);
  };
+ const qsQueue=p.status===QS_VERIFICATION,mayVerifyQs=qsQueue&&(role===PAYMENT_QS||role==="Administrator");
+ const stages=stagesFor(p.department);
  const mgmtQueue=p.status==="Management Approval",accountQueue=["Submitted","Requested"].includes(p.status),accountWork=["Accountant Accepted","Accountant Review"].includes(p.status),auditQueue=p.status==="Pre-Audit Queue",auditWork=p.status==="Audit Accepted",correction=p.status==="Observation - Audit Action",recheck=p.status==="Audit Reconfirmation",auditQuery=p.status==="Audit Query",approved=p.status==="Approved by Auditor – Ready to Release",released=p.status==="Payment Released";
  const[sendBack,setSendBack]=useState<""|"accounts"|"query"|"reject">(""),[remark,setRemark]=useState(""),[fixing,setFixing]=useState(false),[fixNote,setFixNote]=useState(""),[stageNote,setStageNote]=useState(""),[checks,setChecks]=useState<Record<string,boolean>>({}),[observation,setObservation]=useState("Supporting documents do not reconcile with the ledger balance."),[proof,setProof]=useState("");
- const active=useMemo(()=>stageIndex(p.status),[p.status]);
+ const active=useMemo(()=>stageIndexFor(p.status,p.department),[p.status,p.department]);
  /* The request's real trail. Every decision is logged with who took it and the remark
     they gave; this panel used to show three fixed lines describing a trail instead, so an
     auditor opening a request could not see what accounts had written about it. Re-read
@@ -106,6 +108,7 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
     this only names it on the button. */
  const lastQuery=[...history].reverse().find(e=>e.action==="Query raised to requestor");
  const queriedByAudit=!!lastQuery&&["Pre-Audit Queue","Audit Accepted","Audit Reconfirmation"].includes(lastQuery.previousValue);
+ const queriedByQs=!!lastQuery&&lastQuery.previousValue===QS_VERIFICATION;
  /* Seeded from the request itself when the correction form opens, so a field nobody
     touches resubmits exactly as it was rather than as an empty string. */
  const[edit,setEdit]=useState<Record<string,string>>({});
@@ -263,6 +266,14 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
    {isOwnRequest&&!!p.raisedBy?<div className="wf-callout"><Clock3/>You raised this request, so someone else in management must approve it.</div>
    :<>{noteBox("Remarks (optional)","Anything worth recording with this approval")}
      <div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction(p.afterAudit?"Approved by Auditor – Ready to Release":"Submitted",withNote())}><Check/>{p.afterAudit?"Approve - send to Finance":"Approve - send to Accounts"}</button></div></>}</>;
+ /* QS verification - Procurement requests only, before accounts. The payment QS (or an
+    administrator) verifies it on to accounts, or queries or rejects it. The server holds the
+    same rule. */
+ if(qsQueue&&!mayVerifyQs)action=<div className="wf-callout"><Clock3/>Procurement request - waiting for QS verification before it reaches accounts.</div>;
+ if(mayVerifyQs)action=<>{p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}
+   <div className="wf-callout"><ShieldCheck/>Procurement request. Verify it to send it to accounts, or query or reject it.</div>
+   {noteBox("Remarks (optional)","Anything worth recording with this verification")}
+   <div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction("Submitted",withNote())}><Check/>Verify - send to Accounts</button></div></>;
  if(accountQueue&&can("Accountant"))action=<>{p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}<div className="wf-callout"><Clock3/>Available in the common Accounts queue.</div>{noteBox("Remarks (optional)","Anything worth recording with this decision")}<div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction("Accountant Accepted",withNote())}><Check/>Accept to Start</button></div></>;
  if(accountWork&&can("Accountant"))action=<>{list(accountKeys)}{noteBox("Issues fixed / accountant note","Record issues and how they were fixed")}{tdsBox}<div className="wf-actions">{rejectForm()}<button className="wf-primary" disabled={!complete(accountKeys)||!tdsReady} title={tdsReady?"":"Say whether TDS applies first"} onClick={()=>onAction("Pre-Audit Queue",withNote(),tdsFields())}>Send to Audit</button></div></>;
  if(auditQueue&&can("Auditor"))action=<><div className="wf-callout wf-tds-seen"><ShieldCheck/>{p.tds?`TDS recorded by Accounts: ${tdsLine(p)}`:"Accounts have not recorded TDS on this request."}</div>{p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}<div className="wf-callout"><ShieldCheck/>Available in the common Audit queue.</div>{noteBox("Remarks (optional)","Anything worth recording with this decision")}<div className="wf-actions">{rejectForm(true)}<button className="wf-primary" onClick={()=>onAction("Audit Accepted",withNote())}><Check/>Accept to Start</button></div></>;
@@ -392,7 +403,7 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
       <div className="wf-actions">
         <button onClick={()=>{setFixing(false);setFixNote("")}}>Cancel</button>
         <button className="wf-primary" disabled={fixNote.trim().length<5||!fixReady}
-          onClick={()=>onAction("Submitted",fixNote.trim(),edit)}><Check/>Send back to {queriedByAudit?"Audit":"Accounts"}</button>
+          onClick={()=>onAction("Submitted",fixNote.trim(),edit)}><Check/>Send back to {queriedByAudit?"Audit":queriedByQs?"QS":"Accounts"}</button>
       </div>
     </div>
    :<><div className="wf-callout"><Clock3/>Correct what is noted above, change any detail that was wrong, attach any replacement document, then say what you changed.</div>
@@ -408,9 +419,9 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
    <div className="wf-actions">{rejectForm(false,["reject"])}</div></>;
  /* A requestor only watches the accounts and audit stages - but a query is theirs to
     answer and a rejection is theirs to read, so this notice must not overwrite either. */
- if((actsAsRequestor(role)||role==="Payment Requestor")&&p.status!=="Rejected"&&p.status!=="Query Raised")
+ if((actsAsRequestor(role)||role==="Payment Requestor")&&p.status!=="Rejected"&&p.status!=="Query Raised"&&!mayVerifyQs)
    action=<div className="wf-callout"><Clock3/>Status-only access. Accounts and Audit actions are hidden.</div>;
- const title=p.status==="Rejected"?"Rejected - closed":p.status==="Query Raised"?"Query - correct and resubmit":accountQueue?"Accounts acceptance":accountWork?"Accountant verification":auditQueue?"Audit acceptance":auditWork?"Audit verification":correction?"Respond to audit observation":recheck?"Audit reconfirmation":approved?"Upload proof & release":p.status===EXPENSES_BOOKED?"Expenses booked":auditQuery?"Answer audit query":mgmtQueue?"Management approval":"Completed";
+ const title=qsQueue?"QS verification":p.status==="Rejected"?"Rejected - closed":p.status==="Query Raised"?"Query - correct and resubmit":accountQueue?"Accounts acceptance":accountWork?"Accountant verification":auditQueue?"Audit acceptance":auditWork?"Audit verification":correction?"Respond to audit observation":recheck?"Audit reconfirmation":approved?"Upload proof & release":p.status===EXPENSES_BOOKED?"Expenses booked":auditQuery?"Answer audit query":mgmtQueue?"Management approval":"Completed";
  return <><button className="overlay" onClick={onClose}/><aside className="detail workflow-detail"><header><div><small>PAYMENT CONTROL · {role.toUpperCase()}</small><h2>{p.requestNo}</h2></div><button onClick={onClose}><X/></button></header><div className="detail-body"><div className="wf-summary"><div><span className={`badge ${statusTone(p.status)}`}>{p.status}</span><h3>{p.vendor}</h3><b className="amount">{p.currency} {p.amount.toLocaleString()}</b></div><dl><div><dt>Company</dt><dd>{p.company}</dd></div><div><dt>Department</dt><dd>{p.department}</dd></div>{p.poNumber&&<div><dt>PO number</dt><dd>{p.poNumber}</dd></div>}{!!p.nature&&<div><dt>Nature</dt><dd>{p.nature}</dd></div>}{!!p.utrNumber&&<div><dt>UTR number</dt><dd>{p.utrNumber}</dd></div>}{!!p.voucherNumber&&<div><dt>Voucher No</dt><dd>{p.voucherNumber}</dd></div>}{!!p.tds&&<div className={p.tds==="Yes"?"wide":""}><dt>TDS</dt><dd>{tdsLine(p)}</dd></div>}{!!p.projectCode&&<div><dt>Project code</dt><dd>{p.projectCode}</dd></div>}
       {!!p.invoiceNumber&&<div><dt>Invoice</dt><dd>{p.invoiceNumber}{p.invoiceDate?` · ${p.invoiceDate}`:""}</dd></div>}
       {!!p.paymentTerms&&<div><dt>Payment terms</dt><dd>{p.paymentTerms}</dd></div>}

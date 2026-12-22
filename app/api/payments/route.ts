@@ -6,7 +6,8 @@ import{companyLock,departmentPeers,hasWriteRole,inCompany,requireAuth}from"../..
 import{emailsForRoles,notify,rolesActingOn}from"../../../lib/notify";
 import{FIELD_ORDER,REQUIRED_ON_SAVE,labelFor,ruleFor,isExpenseSubmission}from"../../../lib/payment-fields";
 import{checkExpenseLines}from"../../../lib/expense-lines";
-import{EXPENSES_BOOKED,FINANCE_STAGES,MANAGEMENT_APPROVAL,MANAGEMENT_ROLES,PAID_STAGES,approversOf,needsManagementApproval}from"../../../lib/payment-stages";
+import{EXPENSES_BOOKED,FINANCE_STAGES,MANAGEMENT_APPROVAL,MANAGEMENT_ROLES,PAID_STAGES,QS_VERIFICATION,approversOf,isQsDepartment,needsManagementApproval}from"../../../lib/payment-stages";
+import{PAYMENT_QS}from"../../../lib/roles";
 import type{ManagementSetting}from"../../../lib/payment-stages";
 import{managementSetting,managementUsers}from"../../../lib/app-settings";
 import{rememberVendor}from"../../../lib/vendors";
@@ -78,7 +79,7 @@ async function managementApproved(db:Db,id:number){
 const REQUESTOR_EMAIL=["Accountant Accepted",QUERY,"Audit Accepted",
   "Approved by Auditor – Ready to Release","Payment Released",EXPENSES_BOOKED,REJECTED];
 
-const STATUSES=["Submitted","Requested",REJECTED,QUERY,"Accountant Review","Accountant Accepted",
+const STATUSES=[QS_VERIFICATION,"Submitted","Requested",REJECTED,QUERY,"Accountant Review","Accountant Accepted",
   "Pre-Audit Queue","Audit Accepted","Audit Query","Audit Rejected","Audit Reconfirmation",
   "Observation - Audit Action","Management Approval","Management Approval: Yes",
   "Management Approval: No","Approved by Auditor – Ready to Release","Finance Queue",
@@ -259,7 +260,11 @@ export async function POST(req:Request){
     /* Every new request goes to the accounts queue, whatever the browser sent. A company an
        administrator has listed under Settings -> Payment approvals (Top Rock Global) reaches
        management after audit, before finance release. */
-    const start={status:p.status&&p.status!==MANAGEMENT_APPROVAL?p.status:"Submitted",owner:p.owner||"Accountant queue"};
+    /* A Procurement request waits for the payment QS first: Request -> QS -> Accounts -> Audit ->
+       Management -> Finance. Every other department goes straight to accounts. */
+    const viaQs=isQsDepartment(String(p.department||""));
+    const start=viaQs?{status:QS_VERIFICATION,owner:"QS queue"}
+      :{status:p.status&&![MANAGEMENT_APPROVAL,QS_VERIFICATION].includes(String(p.status))?p.status:"Submitted",owner:p.owner||"Accountant queue"};
     let payment;
     for(let attempt=0;attempt<6&&!payment;attempt++){
       try{
@@ -275,13 +280,15 @@ export async function POST(req:Request){
     if(!payment)return bad("Could not issue a request number. Please try again.",503);
     await db.insert(auditLogs).values({recordId:payment.id,action:"Payment submitted",
       actor:actor?.name||actor?.email||"system",newValue:payment.status});
-    /* A new request waits on accounts. */
-    await notify(await emailsForRoles(["Accountant"]),{
-      title:`New payment request ${payment.requestNo}`,
+    /* A new request waits on accounts - or, from Procurement, on the payment QS. */
+    const firstRole=viaQs?PAYMENT_QS:"Accountant";
+    await notify(await emailsForRoles([firstRole]),{
+      title:viaQs?`New Procurement payment request ${payment.requestNo} for QS verification`:`New payment request ${payment.requestNo}`,
       body:`${payment.vendor} · ${payment.currency} ${Number(payment.amount).toLocaleString()} · raised by ${actor?.name||actor?.email||"a requestor"}`,
       reference:payment.requestNo,detail:paymentDetail(payment),
-      action:"Accept it into the accounts queue to start, or send it back to the requestor with a reason.",
-      module:"payments",recordId:String(payment.id)},actor?.email,["Accountant"]);
+      action:viaQs?"Verify it and send it to accounts, or query or reject it with a reason."
+        :"Accept it into the accounts queue to start, or send it back to the requestor with a reason.",
+      module:viaQs?"qsqueue":"payments",recordId:String(payment.id)},actor?.email,[firstRole]);
     /* A vendor the register does not hold yet is added, so the next requestor is offered
        it rather than typing it again - and spelling it differently. */
     await rememberVendor(String(p.vendor||""),actor?.email);
@@ -309,15 +316,28 @@ export async function PATCH(req:Request){
 
     const ownResubmit=old.status===QUERY&&status==="Submitted"
       &&!!actor?.email&&(old.raisedBy||"")===actor.email;
+    /* QS verification. While a Procurement request waits there, only the payment QS (or an
+       administrator) may move it: verified on to accounts, queried back to the requestor, or
+       rejected. Nobody puts a request into QS verification by hand. */
+    const qsMove=old.status===QS_VERIFICATION;
+    if(qsMove){
+      if(!(actor?.roles||[]).some(r=>r===PAYMENT_QS||r==="Administrator"))
+        return bad(`${old.requestNo} is waiting for QS verification.`,403);
+      if(!["Submitted",QUERY,REJECTED].includes(String(status)))
+        return bad("From QS verification a request is verified, queried or rejected.",422);
+      if(status==="Submitted")owner="Accountant queue";
+    }
+    if(status===QS_VERIFICATION)
+      return bad("A request reaches QS verification when it is raised, not by hand.",422);
     /* The person who raised it, asking to resubmit a request that is no longer waiting on
        them - usually a second click after the first had already worked. Said as it is,
        rather than as a question of role. */
-    if(!hasWriteRole(actor?.roles)&&!ownResubmit&&status==="Submitted"
+    if(!qsMove&&!hasWriteRole(actor?.roles)&&!ownResubmit&&status==="Submitted"
       &&!!actor?.email&&(old.raisedBy||"").toLowerCase()===actor.email.toLowerCase())
       return bad(old.status===REJECTED
         ?"This request was rejected and is closed. Raise a new request instead."
         :`${old.requestNo} is not waiting on you - it is at "${old.status}". Reload the page to see where it is now.`,409);
-    if(!hasWriteRole(actor?.roles)&&!ownResubmit)
+    if(!qsMove&&!hasWriteRole(actor?.roles)&&!ownResubmit)
       return bad("Your role cannot change this data.",403);
     /* Management approval. While a request waits there, only management (or an
        administrator) may move it, only to approve it, query the requestor or reject it - and
@@ -375,6 +395,8 @@ export async function PATCH(req:Request){
         .where(and(eq(auditLogs.recordId,Number(id)),eq(auditLogs.action,"Query raised to requestor")))
         .orderBy(desc(auditLogs.id)).limit(1);
       if(asking&&AUDIT_STAGES.includes(asking.previousValue)){status="Pre-Audit Queue";owner="Audit queue"}
+      /* Queried by the QS: the answer goes back to the QS. */
+      else if(asking&&asking.previousValue===QS_VERIFICATION){status=QS_VERIFICATION;owner="QS queue"}
       /* Queried by management: the answer goes back to management, not past it. */
       else if(asking&&asking.previousValue===MANAGEMENT_APPROVAL){status=MANAGEMENT_APPROVAL;owner="Management"}
     }
@@ -539,10 +561,10 @@ export async function PATCH(req:Request){
        of every move - a rejection most of all, with the reason. */
     /* Management may have nobody in it yet; the administrators are asked instead. */
     const mgmt=status===MANAGEMENT_APPROVAL?await approvers(payment.company):null;
-    const waitingOn=mgmt?mgmt.roles||["Management"]:rolesActingOn(status);
+    const waitingOn=mgmt?mgmt.roles||["Management"]:status===QS_VERIFICATION?[PAYMENT_QS]:rolesActingOn(status);
     if(waitingOn.length)await notify(mgmt?mgmt.to:await emailsForRoles(waitingOn),{
       title:status===AUDIT_QUERY?`${payment.requestNo}: audit has a query for accounts`
-        :`${payment.requestNo} is waiting for ${waitingOn[0]==="Finance"?"release":waitingOn[0]==="Auditor"?"audit":status===MANAGEMENT_APPROVAL?"management approval":"accounts"}`,
+        :`${payment.requestNo} is waiting for ${waitingOn[0]==="Finance"?"release":waitingOn[0]==="Auditor"?"audit":status===MANAGEMENT_APPROVAL?"management approval":status===QS_VERIFICATION?"QS verification":"accounts"}`,
       body:`${payment.vendor} · ${payment.currency} ${Number(payment.amount).toLocaleString()} · ${status}`,
       /* The roles decide where the email goes, not whether one is sent: audit has a group
          address, everybody else is written to individually. */
@@ -552,11 +574,14 @@ export async function PATCH(req:Request){
         :waitingOn[0]==="Auditor"?"Accept it from the audit queue and verify the documents."
         :status===MANAGEMENT_APPROVAL&&old.status===QUERY?"The requestor has answered your query. Approve it, or query or reject it."
         :status===MANAGEMENT_APPROVAL?"Audit has cleared this request. Approve it to send it to finance for release, or query or reject it."
+        :status===QS_VERIFICATION?"The requestor has answered your query. Verify it and send it to accounts, or query or reject it."
         :"Pick it up from the accounts queue.",
-      module:"payments",recordId:String(payment.id)},actor?.email,waitingOn);
+      module:status===QS_VERIFICATION?"qsqueue":"payments",recordId:String(payment.id)},actor?.email,waitingOn);
     const approvedByManagement=old.status===MANAGEMENT_APPROVAL&&(status==="Submitted"||status===READY);
+    const verifiedByQs=old.status===QS_VERIFICATION&&status==="Submitted";
     await notify([old.raisedBy||""],{
-      title:approvedByManagement?`${payment.requestNo} approved by management - now with ${status===READY?"finance for release":"accounts"}`
+      title:verifiedByQs?`${payment.requestNo} verified by QS - now with accounts`
+        :approvedByManagement?`${payment.requestNo} approved by management - now with ${status===READY?"finance for release":"accounts"}`
         :status===QUERY?`${payment.requestNo}: query raised - please correct and resubmit`
         :status===REJECTED?`${payment.requestNo} was rejected`
         :`Your request ${payment.requestNo}: ${status}`,

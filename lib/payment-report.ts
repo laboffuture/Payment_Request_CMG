@@ -7,7 +7,7 @@
    administrator adds to the form. One list, used by both, so a field added to a request
    cannot be forgotten in one of the reports again. */
 
-import{STAGES,stageIndex}from"./payment-stages";
+import{stageLabelFor}from"./payment-stages";
 
 export type ReportRow={requestNo:string;status:string;company:string;department:string;vendor:string;
   amount:number;currency:string;due:string;urgency:string;owner:string;nature?:string;description?:string;
@@ -29,7 +29,7 @@ const net=(p:ReportRow)=>p.tds==="Yes"&&Number(p.tdsValue)?Math.round((Number(p.
 const COLUMNS:Column[]=[
   {head:"Request",value:p=>p.requestNo},
   {head:"Status",value:p=>p.status},
-  {head:"Stage",value:p=>STAGES[stageIndex(p.status)]},
+  {head:"Stage",value:p=>stageLabelFor(p.status,p.department)},
   {head:"Company",value:p=>p.company},
   {head:"Department",value:p=>p.department},
   {head:"Nature of payment",value:p=>p.nature||""},

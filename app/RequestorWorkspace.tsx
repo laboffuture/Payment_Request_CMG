@@ -7,7 +7,7 @@ import{csv}from"./workforce-store";
 import{paymentReport}from"../lib/payment-report";
 import type{ReportRow}from"../lib/payment-report";
 import{Pager}from"./WorkforceShared";
-import{STAGES,isFinished,stageIndex}from"../lib/payment-stages";
+import{isFinished,stageIndexFor,stagesFor}from"../lib/payment-stages";
 import{useRemembered}from"../lib/remembered";
 
 /* The requestor's own view. It carries the same columns as the accounts and audit queue
@@ -113,9 +113,9 @@ export default function RequestorWorkspace({rows,open,create,scope="own"}:{rows:
         <td className="rq-remark" title={p.lastActionNote||p.latestRemark||p.rejectionNote||p.resubmitNote||""}>
           {p.lastActionNote||p.latestRemark||p.rejectionNote||p.resubmitNote||"—"}</td>
         <td><span className={`badge ${statusTone(p.status)}`}>{p.status}</span></td>
-        <td><div className="stage-track" title={`${STAGES[stageIndex(p.status)]} — step ${stageIndex(p.status)+1} of ${STAGES.length}`}>
-          {STAGES.map((st,i)=><i key={st} className={i<=stageIndex(p.status)?"on":""}/>)}
-          <small>{STAGES[stageIndex(p.status)]}</small></div></td>
+        <td>{(()=>{const st=stagesFor(p.department),at=stageIndexFor(p.status,p.department);return <div className="stage-track" title={`${st[at]} — step ${at+1} of ${st.length}`}>
+          {st.map((x,i)=><i key={x} className={i<=at?"on":""}/>)}
+          <small>{st[at]}</small></div>})()}</td>
       </tr>)}</tbody></table>
       {/* Two different emptinesses. Keyed off the whole register, not the page, because an
           empty page is a paging fault; and a search that matched nothing must never say "no

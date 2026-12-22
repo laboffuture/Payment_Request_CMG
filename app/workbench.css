@@ -87,3 +87,5 @@ td small.req-when{display:block;margin-top:2px;font-size:9.5px;font-weight:500;c
 .head-co .ms-btn.on{color:var(--green,#0b725d)}
 .head-co .ms-pop{left:auto;right:0}
 @media(max-width:760px){.head-co{display:none}}
+.wb-flow.qs{grid-template-columns:repeat(6,1fr)}
+@media(max-width:900px){.wb-flow.qs{grid-template-columns:repeat(6,115px)}}

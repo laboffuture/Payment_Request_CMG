@@ -38,6 +38,26 @@ const AT:Record<string,number>={
 export const stageIndex=(status:string)=>AT[status]??0;
 export const stageLabel=(status:string)=>STAGES[stageIndex(status)];
 
+/* QS verification, for requests raised under the Procurement department only:
+   Request -> QS -> Accounts -> Audit -> Management -> Finance. A new Procurement request waits
+   for the payment QS (the "QS (Payment)" role) to verify it before it reaches accounts; every
+   other department goes straight to accounts as before. */
+export const QS_VERIFICATION="QS Verification";
+export const QS_DEPARTMENTS=["Procurement"];
+export const isQsDepartment=(department:string|null|undefined)=>
+  QS_DEPARTMENTS.some(d=>squash(d)===squash(String(department||"")));
+const QS_STAGES=[STAGES[0],"QS",...STAGES.slice(1)];
+/** The stages a request passes through: with the QS step for a Procurement request. */
+export const stagesFor=(department:string|null|undefined)=>isQsDepartment(department)?QS_STAGES:STAGES;
+/** Where a request is among stagesFor(its department). */
+export const stageIndexFor=(status:string,department:string|null|undefined)=>{
+  if(!isQsDepartment(department))return stageIndex(status);
+  if(status===QS_VERIFICATION)return 1;
+  const i=stageIndex(status);
+  return i===0?0:i+1};
+export const stageLabelFor=(status:string,department:string|null|undefined)=>
+  stagesFor(department)[stageIndexFor(status,department)];
+
 /* Management approval after audit, before finance. A request raised for one of these companies
    goes through accounts and audit as any other, then waits for management, and reaches finance
    release only once management approves it. Matched on the name with case, spaces
