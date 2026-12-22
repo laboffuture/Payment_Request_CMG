@@ -12,7 +12,7 @@ import Attachments,{asDataUrl,type Attachment}from"./Attachments";
 import{stamp as stampAt}from"../lib/stamp";
 import{distinct,jobFor}from"../lib/jobs";
 import type{Job}from"../lib/jobs";
-type Payment={advance?:string;expenseLines?:string;canApprove?:boolean;jbCode?:string;projectCode?:string;invoiceNumber?:string;invoiceDate?:string;paymentTerms?:string;period?:string;extra?:string;tds?:string;nature?:string;poNumber?:string;resubmitNote?:string;resubmittedAt?:string;rejectionNote?:string;rejectedBy?:string;rejectedAt?:string;raisedBy?:string;tdsPercent?:string;tdsValue?:string;
+type Payment={advance?:string;expenseLines?:string;canApprove?:boolean;afterAudit?:boolean;jbCode?:string;projectCode?:string;invoiceNumber?:string;invoiceDate?:string;paymentTerms?:string;period?:string;extra?:string;tds?:string;nature?:string;poNumber?:string;resubmitNote?:string;resubmittedAt?:string;rejectionNote?:string;rejectedBy?:string;rejectedAt?:string;raisedBy?:string;tdsPercent?:string;tdsValue?:string;
   /* The note left by whoever moved the request last. This panel declares its own Payment
      type rather than sharing page.tsx's, so a field added there does not arrive here. */
   deptPriority?:string;deptPriorityBy?:string;deptPriorityAt?:string;lastActionNote?:string;lastActionBy?:string;utrNumber?:string;voucherNumber?:string;paidAmount?:number;releases?:PartPayment[];id:number;requestNo:string;company:string;vendor:string;amount:number;currency:string;due:string;urgency:string;status:string;owner:string;department:string};
@@ -246,19 +246,22 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
  const accountKeys=["PO / Invoice / DO matched","Balance reconciled"],auditKeys=["Documents verified","GL posting correct","Balance reconciled"];
  const list=(ks:string[])=><div className="wf-checks">{ks.map(k=><label key={k} className={checks[k]?"done":""}><input type="checkbox" checked={!!checks[k]} onChange={()=>toggle(k)}/><span>{checks[k]?<Check/>:null}</span><b>{k}</b></label>)}</div>;
  let action=<div className="wf-callout"><Clock3/>This request is visible to you. Switch to its responsible role to perform the next action.</div>;
- /* Management approval, before accounts - Top Rock Global's requests. Management (or an
-    administrator) approves it into the accounts queue, or queries or rejects it; the person
-    who raised it cannot approve it. The server holds the same rules. */
+ /* Management approval, after audit and before finance - Top Rock Global's requests. Management
+    (or an administrator) approves it for finance release, or queries or rejects it; the person
+    who raised it cannot approve it. A request raised before the flow changed still goes to
+    accounts when approved (afterAudit is false). The server holds the same rules and decides
+    where approval sends it. */
  /* Who may decide it comes from the server: the managers named for the company in Settings,
     or anyone in Management when nobody is named. */
  if(mgmtQueue&&["Management","Administrator"].includes(role)&&!p.canApprove)action=<div className="wf-callout"><Clock3/>
    {p.company} requests are approved by the managers named for it in Settings. This one is waiting for them.</div>;
  if(mgmtQueue&&["Management","Administrator"].includes(role)&&p.canApprove)action=<>
-   <div className="wf-callout"><ShieldCheck/>{p.company} requests need management approval before they reach accounts.</div>
+   <div className="wf-callout"><ShieldCheck/>{p.afterAudit?`Audit has cleared this request. ${p.company} requests need management approval before finance release.`
+     :`${p.company} requests need management approval. This one was raised before the flow changed, so approval sends it to accounts.`}</div>
    {p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}
    {isOwnRequest&&!!p.raisedBy?<div className="wf-callout"><Clock3/>You raised this request, so someone else in management must approve it.</div>
    :<>{noteBox("Remarks (optional)","Anything worth recording with this approval")}
-     <div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction("Submitted",withNote())}><Check/>Approve - send to Accounts</button></div></>}</>;
+     <div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction(p.afterAudit?"Approved by Auditor – Ready to Release":"Submitted",withNote())}><Check/>{p.afterAudit?"Approve - send to Finance":"Approve - send to Accounts"}</button></div></>}</>;
  if(accountQueue&&can("Accountant"))action=<>{p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}<div className="wf-callout"><Clock3/>Available in the common Accounts queue.</div>{noteBox("Remarks (optional)","Anything worth recording with this decision")}<div className="wf-actions">{rejectForm()}<button className="wf-primary" onClick={()=>onAction("Accountant Accepted",withNote())}><Check/>Accept to Start</button></div></>;
  if(accountWork&&can("Accountant"))action=<>{list(accountKeys)}{noteBox("Issues fixed / accountant note","Record issues and how they were fixed")}{tdsBox}<div className="wf-actions">{rejectForm()}<button className="wf-primary" disabled={!complete(accountKeys)||!tdsReady} title={tdsReady?"":"Say whether TDS applies first"} onClick={()=>onAction("Pre-Audit Queue",withNote(),tdsFields())}>Send to Audit</button></div></>;
  if(auditQueue&&can("Auditor"))action=<><div className="wf-callout wf-tds-seen"><ShieldCheck/>{p.tds?`TDS recorded by Accounts: ${tdsLine(p)}`:"Accounts have not recorded TDS on this request."}</div>{p.resubmitNote&&<div className="wf-success wf-reply"><Check/><div><small>CORRECTED AND RESUBMITTED</small><b>{p.resubmitNote}</b><span>{p.rejectionNote?`Returned for: ${p.rejectionNote}`:""}{p.resubmittedAt?` · ${stamp(p.resubmittedAt)}`:""}</span></div></div>}<div className="wf-callout"><ShieldCheck/>Available in the common Audit queue.</div>{noteBox("Remarks (optional)","Anything worth recording with this decision")}<div className="wf-actions">{rejectForm(true)}<button className="wf-primary" onClick={()=>onAction("Audit Accepted",withNote())}><Check/>Accept to Start</button></div></>;

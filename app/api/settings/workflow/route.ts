@@ -8,7 +8,7 @@ import{bad,oops,writeWithAudit}from"../../../../lib/workforce-api";
 import type{Row}from"../../../../lib/workforce-api";
 
 /* Workflow switches, for an administrator: whether a payment request needs management
-   approval before accounts, and for which companies. Read and changed by Administrators
+   approval after audit and before finance release, and for which companies. Read and changed by Administrators
    only - requireAuth's "admin" level admits Audit Head too, so the role is checked. */
 async function admin(req:Request){
   const{actor,response}=await requireAuth(req,"admin");

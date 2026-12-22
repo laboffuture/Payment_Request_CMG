@@ -8,13 +8,14 @@
    reading, used everywhere, so a list and the request it opens cannot tell different
    stories. */
 
-export const STAGES=["Requested","Accounts","Audit","Correction","Recheck","Release"];
+/* Management sits after audit, before release: Request -> Accounts -> Audit -> Management ->
+   Finance, for a company that needs management approval. Others pass straight from audit to
+   release. */
+export const STAGES=["Requested","Accounts","Audit","Correction","Recheck","Management","Release"];
 
 const AT:Record<string,number>={
   // with the requestor: sent back to them with a query, to correct and resubmit
   "Query Raised":0,
-  // waiting for management, before accounts (Top Rock Global's requests)
-  "Management Approval":0,
   // closed by accounts or audit - the requestor raises a new request instead
   "Rejected":0,
   // accounts
@@ -26,18 +27,20 @@ const AT:Record<string,number>={
   "Management Approval: No":3,
   // audit looks again
   "Audit Reconfirmation":4,
+  // cleared by audit, waiting for management (Top Rock Global's requests)
+  "Management Approval":5,
   // cleared for release, and beyond
-  "Approved by Auditor – Ready to Release":5,"Management Approval: Yes":5,
-  "Finance Queue":5,"Audit Cleared":5,"Payment Released":5,"Expenses Booked":5,"Reconciliation":5,
-  "Audit Closed":5};
+  "Approved by Auditor – Ready to Release":6,"Management Approval: Yes":6,
+  "Finance Queue":6,"Audit Cleared":6,"Payment Released":6,"Expenses Booked":6,"Reconciliation":6,
+  "Audit Closed":6};
 
-/* 0 to 5. An unknown status sits at the start rather than pretending to progress. */
+/* 0 to 6. An unknown status sits at the start rather than pretending to progress. */
 export const stageIndex=(status:string)=>AT[status]??0;
 export const stageLabel=(status:string)=>STAGES[stageIndex(status)];
 
-/* Management approval before accounts. A request raised for one of these companies goes
-   first to management, and reaches the accounts queue only once management approves it;
-   from there its flow is the same as any other. Matched on the name with case, spaces
+/* Management approval after audit, before finance. A request raised for one of these companies
+   goes through accounts and audit as any other, then waits for management, and reaches finance
+   release only once management approves it. Matched on the name with case, spaces
    and punctuation ignored, so "TOP ROCK GLOBAL" and "TopRock Global" are one company. */
 /* The companies are an administrator's setting (Settings -> Payment approvals, stored as
    payment.managementApproval); this is what applies before anyone has changed it. */

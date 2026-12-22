@@ -6,7 +6,7 @@ import type{ManagementSetting}from"./payment-stages";
 
 /* Reading and writing the administrator's settings (app_settings). */
 
-/** Whether management approves payment requests before accounts, and for which companies.
+/** Whether management approves payment requests after audit, before finance release, and for which companies.
     No row yet - the migration has not run - means the behaviour shipped with it. */
 export async function managementSetting():Promise<ManagementSetting>{
   const db=await getDb();

@@ -1,4 +1,4 @@
-import{and,asc,desc,eq,like}from"drizzle-orm";
+import{and,asc,desc,eq,inArray,like,or}from"drizzle-orm";
 import{getDb}from"../../../db";
 import{auditLogs,paymentReleases,paymentRequests,wfAttachments}from"../../../db/schema";
 import{deleteFile}from"../../../lib/storage";
@@ -50,6 +50,27 @@ const AUDIT_QUERY="Audit Query";
 /* Where audit holds a request. A query raised from one of these came from audit, and the
    requestor's answer goes back to audit rather than through accounts a second time. */
 const AUDIT_STAGES=["Pre-Audit Queue","Audit Accepted","Audit Reconfirmation"];
+/* Cleared by audit and waiting for finance release. */
+const READY="Approved by Auditor – Ready to Release";
+
+/* The flow for a company that needs management approval (Settings -> Payment approvals):
+   Request -> Accounts -> Audit -> Management -> Finance. Audit's approval takes the request to
+   management, and management's approval takes it to finance release.
+
+   Until December 2026 management came first, before accounts. A request raised then and
+   approved by management already goes from audit straight to finance, as it always would
+   have - it is never asked for management approval twice. */
+type Db=Awaited<ReturnType<typeof getDb>>;
+/** Reached management approval from audit: the new order, so approval sends it to finance. */
+async function cameFromAudit(db:Db,id:number){
+  const[r]=await db.select({id:auditLogs.id}).from(auditLogs).where(and(eq(auditLogs.recordId,id),
+    inArray(auditLogs.previousValue,AUDIT_STAGES),like(auditLogs.newValue,`${MANAGEMENT_APPROVAL}%`))).limit(1);
+  return!!r}
+/** Already approved by management (in either order). */
+async function managementApproved(db:Db,id:number){
+  const[r]=await db.select({id:auditLogs.id}).from(auditLogs).where(and(eq(auditLogs.recordId,id),
+    eq(auditLogs.previousValue,MANAGEMENT_APPROVAL),or(like(auditLogs.newValue,"Submitted%"),like(auditLogs.newValue,`${READY}%`)))).limit(1);
+  return!!r}
 /* The moves the person who raised a request is emailed about: accepted, queried, accepted
    by audit, approved, paid, rejected. What passes between accounts and audit on the way -
    sent to audit, a query to accounts and its answer, an observation - still reaches their
@@ -160,8 +181,15 @@ export async function GET(req:Request){
     /* Whether this reader may decide each request waiting for management, so the screen offers
        Approve only to the managers named for its company. The PATCH checks it again. */
     const setting=mine.some(r=>r.status===MANAGEMENT_APPROVAL)?await managementSetting():null;
+    /* Which of those reached management from audit, so the screen says where approval sends them:
+       to finance release, or - a request raised before the flow changed - to accounts. */
+    const waiting=mine.filter(r=>r.status===MANAGEMENT_APPROVAL).map(r=>r.id);
+    const fromAudit=new Set(waiting.length?(await db.select({id:auditLogs.recordId}).from(auditLogs)
+      .where(and(inArray(auditLogs.recordId,waiting),inArray(auditLogs.previousValue,AUDIT_STAGES),
+        like(auditLogs.newValue,`${MANAGEMENT_APPROVAL}%`)))).map(r=>r.id):[]);
     return Response.json({payments:mine.map(r=>({...r,
       canApprove:!!setting&&r.status===MANAGEMENT_APPROVAL&&mayApprove(setting,r.company,actor),
+      afterAudit:r.status===MANAGEMENT_APPROVAL&&fromAudit.has(r.id),
       latestRemark:latest.get(r.id)?.remark||"",latestRemarkBy:latest.get(r.id)?.by||"",
       releases:releases.get(r.id)||[],
       releasedAt:r.status==="Payment Released"||r.status===EXPENSES_BOOKED?releasedAt.get(r.id)||r.lastActionAt||"":""}))});
@@ -228,13 +256,10 @@ export async function POST(req:Request){
       const m=/^PAY-\d{4}-(\d+)$/.exec(r.no||"");
       return m?Math.max(top,Number(m[1])):top},1049)+1;
 
-    /* A company an administrator has listed under Settings -> Payment approvals (Top Rock
-       Global) waits for management before accounts, while that setting is on; every other
-       request goes straight to the accounts queue, whatever the browser sent. */
-    const setting=await managementSetting();
-    const managementFirst=needsManagementApproval(String(p.company),setting);
-    const start=managementFirst?{status:MANAGEMENT_APPROVAL,owner:"Management"}
-      :{status:p.status&&p.status!==MANAGEMENT_APPROVAL?p.status:"Submitted",owner:p.owner||"Accountant queue"};
+    /* Every new request goes to the accounts queue, whatever the browser sent. A company an
+       administrator has listed under Settings -> Payment approvals (Top Rock Global) reaches
+       management after audit, before finance release. */
+    const start={status:p.status&&p.status!==MANAGEMENT_APPROVAL?p.status:"Submitted",owner:p.owner||"Accountant queue"};
     let payment;
     for(let attempt=0;attempt<6&&!payment;attempt++){
       try{
@@ -250,16 +275,8 @@ export async function POST(req:Request){
     if(!payment)return bad("Could not issue a request number. Please try again.",503);
     await db.insert(auditLogs).values({recordId:payment.id,action:"Payment submitted",
       actor:actor?.name||actor?.email||"system",newValue:payment.status});
-    /* A new request waits on accounts - or, for Top Rock Global, on management first. */
-    if(managementFirst){
-      const t=await approvers(String(payment.company),setting);
-      await notify(t.to,{
-        title:`${payment.requestNo} needs management approval`,
-        body:`${payment.company} · ${payment.vendor} · ${payment.currency} ${Number(payment.amount).toLocaleString()} · raised by ${actor?.name||actor?.email||"a requestor"}`,
-        reference:payment.requestNo,detail:paymentDetail(payment),
-        action:"Approve it to send it to the accounts queue, or query or reject it with a reason.",
-        module:"payments",recordId:String(payment.id)},actor?.email,t.roles);
-    }else await notify(await emailsForRoles(["Accountant"]),{
+    /* A new request waits on accounts. */
+    await notify(await emailsForRoles(["Accountant"]),{
       title:`New payment request ${payment.requestNo}`,
       body:`${payment.vendor} · ${payment.currency} ${Number(payment.amount).toLocaleString()} · raised by ${actor?.name||actor?.email||"a requestor"}`,
       reference:payment.requestNo,detail:paymentDetail(payment),
@@ -303,23 +320,33 @@ export async function PATCH(req:Request){
     if(!hasWriteRole(actor?.roles)&&!ownResubmit)
       return bad("Your role cannot change this data.",403);
     /* Management approval. While a request waits there, only management (or an
-       administrator) may move it, only to approve it into the accounts queue, query the
-       requestor or reject it - and never the person who raised it. Nobody puts a request
-       into management approval by hand: it starts there, or returns there on a
-       resubmission. */
+       administrator) may move it, only to approve it, query the requestor or reject it - and
+       never the person who raised it. Approval sends it to finance release when it came from
+       audit, or to accounts when it was raised before the flow changed. Nobody puts a request
+       into management approval by hand: audit's approval takes it there, or a resubmission
+       returns it there. */
     if(old.status===MANAGEMENT_APPROVAL&&!(ownResubmit)){
       const setting=await managementSetting();
       if(!(actor?.roles||[]).some(r=>MANAGEMENT_ROLES.includes(r))||!mayApprove(setting,old.company,actor))
         return bad(approversOf(setting,old.company).length
           ?`${old.requestNo} is approved by the managers named for ${old.company}.`
           :`${old.requestNo} is waiting for management approval.`,403);
-      if(![ "Submitted",QUERY,REJECTED].includes(String(status)))
+      if(![ "Submitted",READY,QUERY,REJECTED].includes(String(status)))
         return bad("From management approval a request is approved, queried or rejected.",422);
       if((old.raisedBy||"").toLowerCase()===(actor?.email||"").toLowerCase())
         return bad("You raised this request, so someone else in management must approve it.",403);
+      if(status==="Submitted"||status===READY){
+        if(await cameFromAudit(db,old.id)){status=READY;owner="Accounts & Finance"}
+        else{status="Submitted";owner="Accountant queue"}}
     }
     if(status===MANAGEMENT_APPROVAL&&old.status!==MANAGEMENT_APPROVAL)
-      return bad("A request reaches management approval when it is raised, not by hand.",422);
+      return bad("A request reaches management approval from audit, not by hand.",422);
+    /* Audit's approval. For a company that needs management approval it goes to management,
+       not straight to finance - unless management approved it already (raised before the
+       flow changed, when management came first). */
+    if(status===READY&&old.status!==MANAGEMENT_APPROVAL
+      &&needsManagementApproval(old.company,await managementSetting())&&!(await managementApproved(db,old.id))){
+      status=MANAGEMENT_APPROVAL;owner="Management"}
     /* A rejection is final. Only an administrator can move a rejected request again - to
        undo a rejection made in error - and nobody can resubmit one. */
     if(old.status===REJECTED&&!(actor?.roles||[]).includes("Administrator"))
@@ -469,6 +496,11 @@ export async function PATCH(req:Request){
         if(value!==before){edits[key]=value;changed.push([key,before,value])}
       }
     }
+    /* Queried by management after audit and resubmitted with a figure changed: audit has not seen
+       the change, so the request goes through accounts and audit again rather than back to
+       management alone. Resubmitted with nothing changed, it returns to management. */
+    if(isResubmit&&status===MANAGEMENT_APPROVAL&&changed.length&&await cameFromAudit(db,old.id)){
+      status="Submitted";owner="Accountant queue"}
     const now=new Date().toISOString();
     /* The rejection columns carry the reason for either kind of return; the status says
        which it was. */
@@ -518,12 +550,13 @@ export async function PATCH(req:Request){
       action:status===AUDIT_QUERY?"Audit has a query about this request. Answer it and send the request back to audit."
         :waitingOn[0]==="Finance"?"Release the approved amount and attach the payment proof."
         :waitingOn[0]==="Auditor"?"Accept it from the audit queue and verify the documents."
-        :status===MANAGEMENT_APPROVAL?"The requestor has answered your query. Approve it to send it to accounts, or query or reject it."
+        :status===MANAGEMENT_APPROVAL&&old.status===QUERY?"The requestor has answered your query. Approve it, or query or reject it."
+        :status===MANAGEMENT_APPROVAL?"Audit has cleared this request. Approve it to send it to finance for release, or query or reject it."
         :"Pick it up from the accounts queue.",
       module:"payments",recordId:String(payment.id)},actor?.email,waitingOn);
-    const approvedByManagement=old.status===MANAGEMENT_APPROVAL&&status==="Submitted";
+    const approvedByManagement=old.status===MANAGEMENT_APPROVAL&&(status==="Submitted"||status===READY);
     await notify([old.raisedBy||""],{
-      title:approvedByManagement?`${payment.requestNo} approved by management - now with accounts`
+      title:approvedByManagement?`${payment.requestNo} approved by management - now with ${status===READY?"finance for release":"accounts"}`
         :status===QUERY?`${payment.requestNo}: query raised - please correct and resubmit`
         :status===REJECTED?`${payment.requestNo} was rejected`
         :`Your request ${payment.requestNo}: ${status}`,

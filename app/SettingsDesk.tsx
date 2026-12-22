@@ -248,9 +248,9 @@ function Fields({changed}:{changed?:()=>void}){
     </section>
   </div>}
 
-/* Whether a payment request needs management approval before it reaches accounts, and for
-   which companies. Switched off, every company's requests go straight to accounts; the
-   requests already waiting for management stay there until management decides them. */
+/* Whether a payment request needs management approval after audit, before finance release, and
+   for which companies. Switched off, audit's approval goes straight to finance; the requests
+   already waiting for management stay there until management decides them. */
 function Approvals(){
   type State={managementApproval:{enabled:boolean;companies:string[];approvers?:Record<string,string[]>};companies:string[];waiting:number;
     managers:{name:string;email:string}[]};
@@ -274,14 +274,15 @@ function Approvals(){
   const save=async()=>{setBusy(true);setNote("");setError("");
     try{take(await call("/api/settings/workflow","PATCH",{enabled,companies:picked,
       approvers:Object.fromEntries(picked.map(c=>[c,who[c]||[]]))}) as State);
-      setNote(enabled?`Saved. New requests for ${picked.join(", ")} go to management first.`:"Saved. Every new request goes straight to accounts.")}
+      setNote(enabled?`Saved. Requests for ${picked.join(", ")} go to management after audit.`:"Saved. Audit's approval now goes straight to finance.")}
     catch(e){setError(e instanceof Error?e.message:"Could not save")}
     finally{setBusy(false)}};
   return <section className="panel settings-approvals">
     <div className="sa-row">
-      <div><b>Management approval before Accounts</b>
-        <p>A new payment request for a chosen company waits for management to approve it before it reaches the
-          accounts queue. Management can approve, query or reject it; nobody approves their own request.</p></div>
+      <div><b>Management approval before Finance</b>
+        <p>A payment request for a chosen company goes Request → Accounts → Audit → Management → Finance: once audit
+          clears it, management approves it before finance can release it. Management can approve, query or reject
+          it; nobody approves their own request.</p></div>
       <button type="button" role="switch" aria-checked={enabled} className={enabled?"sa-switch on":"sa-switch"}
         onClick={()=>setEnabled(v=>!v)}><i/>{enabled?"On":"Off"}</button>
     </div>
