@@ -1,4 +1,5 @@
 import{and,desc,eq}from"drizzle-orm";
+import{actsAsRequestor}from"../../../lib/roles";
 import{getDb}from"../../../db";
 import{paymentRequests,settingOptions,wfAttachments}from"../../../db/schema";
 import{hasWriteRole,requireAuth}from"../../../lib/auth";
@@ -151,7 +152,7 @@ export async function DELETE(req:Request){
       const meName=(actor?.name||"").trim().toLowerCase();
       const meEmail=(actor?.email||"").trim().toLowerCase();
       const isUploader=(!!meName&&by===meName)||(!!meEmail&&by===meEmail);
-      const isRequestor=actor?.roles?.includes("Requestor");
+      const isRequestor=!!actor?.roles?.some(actsAsRequestor);
       if(!own&&!isUploader&&!isRequestor)
         return bad("You can remove only documents on your own request or that you uploaded.",403);
     }

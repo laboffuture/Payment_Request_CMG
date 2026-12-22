@@ -3,7 +3,7 @@ import{getDb}from"../db";
 import{wfCompanies,wfEmployees,wfSessions,wfUsers}from"../db/schema";
 import{COOKIE_DAYS,SESSION_COOKIE,SESSION_HOURS,randomHex,readBearer,readCookie}from"./credentials";
 export*from"./credentials";
-import{hasPaymentAccess,parseMaterialScope,type MaterialScope}from"./roles";
+import{PAYMENT_QS,hasPaymentAccess,parseMaterialScope,type MaterialScope}from"./roles";
 
 /* ---------- sessions ---------- */
 export type Actor={userId:string;email:string;name:string;roles:string[];employeeId:string;material:MaterialScope};
@@ -67,7 +67,7 @@ const ADMIN_ROLES=["Administrator","Audit Head"];
    buttons, so the rule holds however the request arrives. */
 /* Tokens are how work is requested of the data-entry team, so a Requestor raises and
    updates them even though they may change nothing else. */
-const TOKEN_ROLES=["Administrator","Audit Head","Management","Accountant","Auditor","Finance","Requestor","Department Head"];
+const TOKEN_ROLES=["Administrator","Audit Head","Management","Accountant","Auditor","Finance","Requestor",PAYMENT_QS,"Department Head"];
 const ORG_ROLES=["Administrator","Audit Head","Management","Finance"];
 
 export const hasWriteRole=(roles:string[]=[])=>roles.some(r=>WRITE_ROLES.includes(r));

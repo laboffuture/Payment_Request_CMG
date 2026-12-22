@@ -1,5 +1,6 @@
 "use client";
 import{BudgetBox}from"./JobBudget";
+import{actsAsRequestor}from"../lib/roles";
 import{DEPT_PRIORITIES,DEPT_PRIORITY_ROLES,EXPENSES_BOOKED,FINANCE_STAGES,PAID_STAGES,STAGES as stages,paidOf,priorityOpen,remainingOf,stageIndex}from"../lib/payment-stages";
 import type{PartPayment}from"../lib/payment-stages";
 import{FIELD_ORDER,labelFor,ruleFor,fieldsFor,choicesFor,isExpenseSubmission}from"../lib/payment-fields";
@@ -84,7 +85,7 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
    const meName=(userName||"").trim().toLowerCase();
    const meEmail=(userEmail||"").trim().toLowerCase();
    const isUploader=(!!meName&&by===meName)||(!!meEmail&&by===meEmail);
-   return isOwnRequest||isUploader||role==="Requestor";
+   return isOwnRequest||isUploader||actsAsRequestor(role);
  };
  const mgmtQueue=p.status==="Management Approval",accountQueue=["Submitted","Requested"].includes(p.status),accountWork=["Accountant Accepted","Accountant Review"].includes(p.status),auditQueue=p.status==="Pre-Audit Queue",auditWork=p.status==="Audit Accepted",correction=p.status==="Observation - Audit Action",recheck=p.status==="Audit Reconfirmation",auditQuery=p.status==="Audit Query",approved=p.status==="Approved by Auditor – Ready to Release",released=p.status==="Payment Released";
  const[sendBack,setSendBack]=useState<""|"accounts"|"query"|"reject">(""),[remark,setRemark]=useState(""),[fixing,setFixing]=useState(false),[fixNote,setFixNote]=useState(""),[stageNote,setStageNote]=useState(""),[checks,setChecks]=useState<Record<string,boolean>>({}),[observation,setObservation]=useState("Supporting documents do not reconcile with the ledger balance."),[proof,setProof]=useState("");
@@ -407,7 +408,7 @@ export default function PaymentDetail({payment:p,busy=false,role,onClose,onActio
    <div className="wf-actions">{rejectForm(false,["reject"])}</div></>;
  /* A requestor only watches the accounts and audit stages - but a query is theirs to
     answer and a rejection is theirs to read, so this notice must not overwrite either. */
- if((role==="Requestor"||role==="Payment Requestor")&&p.status!=="Rejected"&&p.status!=="Query Raised")
+ if((actsAsRequestor(role)||role==="Payment Requestor")&&p.status!=="Rejected"&&p.status!=="Query Raised")
    action=<div className="wf-callout"><Clock3/>Status-only access. Accounts and Audit actions are hidden.</div>;
  const title=p.status==="Rejected"?"Rejected - closed":p.status==="Query Raised"?"Query - correct and resubmit":accountQueue?"Accounts acceptance":accountWork?"Accountant verification":auditQueue?"Audit acceptance":auditWork?"Audit verification":correction?"Respond to audit observation":recheck?"Audit reconfirmation":approved?"Upload proof & release":p.status===EXPENSES_BOOKED?"Expenses booked":auditQuery?"Answer audit query":mgmtQueue?"Management approval":"Completed";
  return <><button className="overlay" onClick={onClose}/><aside className="detail workflow-detail"><header><div><small>PAYMENT CONTROL · {role.toUpperCase()}</small><h2>{p.requestNo}</h2></div><button onClick={onClose}><X/></button></header><div className="detail-body"><div className="wf-summary"><div><span className={`badge ${statusTone(p.status)}`}>{p.status}</span><h3>{p.vendor}</h3><b className="amount">{p.currency} {p.amount.toLocaleString()}</b></div><dl><div><dt>Company</dt><dd>{p.company}</dd></div><div><dt>Department</dt><dd>{p.department}</dd></div>{p.poNumber&&<div><dt>PO number</dt><dd>{p.poNumber}</dd></div>}{!!p.nature&&<div><dt>Nature</dt><dd>{p.nature}</dd></div>}{!!p.utrNumber&&<div><dt>UTR number</dt><dd>{p.utrNumber}</dd></div>}{!!p.voucherNumber&&<div><dt>Voucher No</dt><dd>{p.voucherNumber}</dd></div>}{!!p.tds&&<div className={p.tds==="Yes"?"wide":""}><dt>TDS</dt><dd>{tdsLine(p)}</dd></div>}{!!p.projectCode&&<div><dt>Project code</dt><dd>{p.projectCode}</dd></div>}

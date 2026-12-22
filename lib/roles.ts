@@ -7,8 +7,14 @@
 
    Administrator belongs to both: it runs the payment side and is ADMIN on the material
    side, so one administrator manages the whole application. */
-export const PAYMENT_ROLES=["Requestor","Department Head","Accountant","Auditor","Finance",
+/* The payment side's QS. Saved under its own name, because "QS" is already the Material
+   Quantity Surveyor's - one name would make them one role. Shown as "QS", and works exactly
+   as a Requestor does: raises payment requests and follows its own. */
+export const PAYMENT_QS="QS (Payment)";
+export const PAYMENT_ROLES=["Requestor",PAYMENT_QS,"Department Head","Accountant","Auditor","Finance",
   "Management","Cost Control","Audit Head","Administrator"] as const;
+/** A role that works as a Requestor: the Requestor itself, and the payment QS. */
+export const actsAsRequestor=(r:string)=>r==="Requestor"||r===PAYMENT_QS;
 
 export const MATERIAL_ROLES={
   "Site Engineer":"SITE",
@@ -28,7 +34,7 @@ export type MaterialRoleName=keyof typeof MATERIAL_ROLES;
 
 /* The name a role is shown by, where it differs from the name it is saved under. The saved
    name stays as it is - logins, sessions and the Material API all hold "QS". */
-const ROLE_LABELS:Record<string,string>={"QS":"Quantity Surveyor"};
+const ROLE_LABELS:Record<string,string>={"QS":"Quantity Surveyor","QS (Payment)":"QS"};
 export const roleLabel=(r:string)=>ROLE_LABELS[r]||r;
 export type MaterialRoleCode=(typeof MATERIAL_ROLES)[MaterialRoleName];
 
