@@ -630,7 +630,7 @@ if(expenses)for(const [i,r] of rows.entries()){if(!r.file)continue;try{const dat
      onChange={e=>setV({...v,description:e.target.value})}/></label>
  {!!failed&&<p className="wide form-error">{failed}</p>}
  {ruleFor(v.nature,"documents")!=="H"&&<FilePicker className="wide" files={files} onChange={setFiles} label={labelFor(v.nature,"documents")}
-   required={ruleFor(v.nature,"documents")==="M"}/>}</div><footer><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={saving}>{saving?"Submitting…":"Submit to accountant"}</button></footer></form></>}
+   required={ruleFor(v.nature,"documents")==="M"}/>}</div><footer><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={saving}>{saving?"Submitting…":isQsDepartment(v.department)?"Submit to QS":"Submit to accountant"}</button></footer></form></>}
 
 /* Report centre: the payment and audit report, and the workforce report, under one
    menu entry.
