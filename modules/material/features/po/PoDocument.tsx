@@ -42,7 +42,7 @@ export interface PoDocumentData {
   billingAddress?: string;
   terms: string;
   notes: string;
-  /** written for this order; when empty the company's standard PO terms print */
+  /** special remarks written for this order (optional) */
   conditions?: string;
   /** Credit or Bank; empty on a PO saved before it was asked, and then not printed */
   paymentMode?: PoPaymentMode | '';
@@ -432,22 +432,28 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
                 ),
               )}
             </dl>
-            {/* the order's own terms (or the company's standard ones) follow under the same
-                heading, so a subcontractor order shows Terms & Conditions once */}
-            {preview.conditions || company?.poTerms ? (
-              <p className="whitespace-pre-line text-xs mt-2">
-                {preview.conditions || company?.poTerms}
-              </p>
+            {/* the company's standard PO terms follow under the same heading */}
+            {company?.poTerms ? (
+              <p className="whitespace-pre-line text-xs mt-2">{company.poTerms}</p>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      {!sub && (preview.conditions || company?.poTerms) ? (
+      {!sub && company?.poTerms ? (
         <p className="whitespace-pre-line text-xs mt-3">
           <b>Terms and conditions</b>
           {'\n'}
-          {preview.conditions || company?.poTerms}
+          {company.poTerms}
+        </p>
+      ) : null}
+
+      {/* the order's own special remarks, when any were written */}
+      {preview.conditions?.trim() ? (
+        <p className="whitespace-pre-line text-xs mt-3">
+          <b>Special remarks</b>
+          {'\n'}
+          {preview.conditions}
         </p>
       ) : null}
 

@@ -80,7 +80,7 @@ interface PoFormState {
   billingAddress: string;
   terms: string;
   notes: string;
-  /** terms & conditions for this order; empty = the company's standard PO terms */
+  /** special remarks for this order (optional), printed on the PO */
   conditions: string;
   /** Credit or Bank, printed above the payment terms */
   paymentMode: PoPaymentMode | '';
@@ -988,22 +988,18 @@ function StepVendorPrices({
                 ))}
               </select>
             </label>
-            {/* Free text, printed on the PO under "Terms and conditions". Left empty, the
-                billing company's standard PO terms print instead (shown here as the hint). */}
+            {/* Free text, printed on the PO under "Special remarks". Optional. */}
             <label className="field desk:col-span-3">
-              Terms &amp; Conditions
+              Special remarks
               <textarea
                 rows={4}
                 maxLength={8000}
-                placeholder={
-                  reference.companies.find((c) => c.id === form.companyId)?.poTerms ||
-                  'Terms and conditions for this order — printed on the PO'
-                }
+                placeholder="Special remarks for this order — printed on the PO"
                 value={form.conditions}
                 onChange={(e) => setForm((f) => ({ ...f, conditions: e.target.value }))}
               />
               <span className="text-mut font-normal">
-                Optional. Left empty, the company&apos;s standard terms print on the PO.
+                Optional.
               </span>
             </label>
           </div>
