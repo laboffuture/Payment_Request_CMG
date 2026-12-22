@@ -432,11 +432,18 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
                 ),
               )}
             </dl>
+            {/* the order's own terms (or the company's standard ones) follow under the same
+                heading, so a subcontractor order shows Terms & Conditions once */}
+            {preview.conditions || company?.poTerms ? (
+              <p className="whitespace-pre-line text-xs mt-2">
+                {preview.conditions || company?.poTerms}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      {preview.conditions || company?.poTerms ? (
+      {!sub && (preview.conditions || company?.poTerms) ? (
         <p className="whitespace-pre-line text-xs mt-3">
           <b>Terms and conditions</b>
           {'\n'}
