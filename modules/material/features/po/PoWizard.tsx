@@ -739,6 +739,17 @@ function StepVendorPrices({
   const reference = useReference();
   // What the site engineers asked for on these MRs, one entry per MR.
   const asked = [...new Map(rows.filter((r) => r.mrDeliverTo).map((r) => [r.mrNo, r.mrDeliverTo!])).entries()];
+  // The PO delivers where the MRs asked: direct to site only when every MR asked for site and
+  // they are all for one project; otherwise to the main store. No MR answer: keep what is saved.
+  const projectCount = new Set(rows.map((r) => r.projectCode)).size;
+  const followMr: 'STORE' | 'SITE' | null = asked.length
+    ? asked.every(([, to]) => to === 'SITE') && projectCount <= 1
+      ? 'SITE'
+      : 'STORE'
+    : null;
+  useEffect(() => {
+    if (followMr && form.deliverTo !== followMr) setForm((f) => ({ ...f, deliverTo: followMr }));
+  }, [followMr, form.deliverTo, setForm]);
   const [taxForAll, setTaxForAll] = useState(String(DEFAULT_PO_GST_PCT));
 
   return (
@@ -775,23 +786,15 @@ function StepVendorPrices({
               </select>
             </label>
 
-            <label className="field">
+            <div className="field">
               Deliver to
-              <select
-                value={form.deliverTo}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, deliverTo: e.target.value as 'STORE' | 'SITE' }))
-                }
-              >
-                <option value="STORE">Main store</option>
-                <option value="SITE">Direct to site (one project only)</option>
-              </select>
+              <b>{form.deliverTo === 'SITE' ? 'Site' : 'Store'}</b>
               {asked.length ? (
                 <span className="text-mut text-xs">
-                  Site engineer asked: {asked.map(([mr, to]) => `${to === 'SITE' ? 'Site' : 'Store'} (${mr})`).join(', ')}
+                  As chosen on the MR: {asked.map(([mr, to]) => `${to === 'SITE' ? 'Site' : 'Store'} (${mr})`).join(', ')}
                 </span>
               ) : null}
-            </label>
+            </div>
 
             <label className="field">
               Delivery date
