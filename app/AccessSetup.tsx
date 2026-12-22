@@ -15,7 +15,7 @@ async function loadEveryEmployee(){
   }
   return{employees:out}}
 import{accountsApi,type Account}from"./audit-api";
-import{MATERIAL_ROLE_NAMES,PAYMENT_ROLES,isEnabledMaterialRole,type MaterialScope}from"../lib/roles";
+import{MATERIAL_ROLE_NAMES,PAYMENT_ROLES,isEnabledMaterialRole,roleLabel,type MaterialScope}from"../lib/roles";
 import{csv}from"./workforce-store";
 import{Pager}from"./WorkforceShared";
 import{useRemembered}from"../lib/remembered";
@@ -70,7 +70,7 @@ export default function AccessSetup(){
     "Must change password"],
    ...roster.map(u=>{
      const person=people.find(p=>p.id===u.employeeId);
-     return [u.name,u.email,u.roles.join(", "),person?.name||"",person?.department||"",
+     return [u.name,u.email,u.roles.map(roleLabel).join(", "),person?.name||"",person?.department||"",
        u.employeeId||"",
        u.lastLoginAt?new Date(u.lastLoginAt).toLocaleDateString("en-GB",
          {day:"2-digit",month:"short",year:"numeric"}):"Never",
@@ -176,7 +176,7 @@ export default function AccessSetup(){
       const person=people.find(p=>p.id===u.employeeId);
       return <tr key={u.id}>
        <td><div className="user-cell"><i><UserRound/></i><span><b>{u.name}</b><small>{u.email}</small></span></div></td>
-       <td>{u.roles.join(", ")||"—"}</td>
+       <td>{u.roles.map(roleLabel).join(", ")||"—"}</td>
        <td>{person?`${person.name}${person.department?` · ${person.department}`:""}`:u.employeeId||"Not on the chart"}</td>
        <td>{u.lastLoginAt?new Date(u.lastLoginAt).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):"Never"}</td>
        <td><span className={u.active?"badge green":"badge red"}>{u.active?"Active":"Disabled"}</span>
@@ -386,5 +386,5 @@ function MaterialScopeFields({roles,scope,setScope}:{roles:string[];scope:Materi
        {lists.vendors.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
   </>}
 
-function Group({title,values,selected,toggle}:{title:string;values:string[];selected:string[];toggle:(v:string)=>void}){return <fieldset><legend>{title}</legend><div>{values.map(v=><button type="button" className={selected.includes(v)?"selected":""} onClick={()=>toggle(v)} key={v}>{selected.includes(v)&&<Check/>}{v}</button>)}</div></fieldset>}
+function Group({title,values,selected,toggle}:{title:string;values:string[];selected:string[];toggle:(v:string)=>void}){return <fieldset><legend>{title}</legend><div>{values.map(v=><button type="button" className={selected.includes(v)?"selected":""} onClick={()=>toggle(v)} key={v}>{selected.includes(v)&&<Check/>}{roleLabel(v)}</button>)}</div></fieldset>}
 function RoleMatrix(){const rows=[["Payment Requestor","Create own requests","Own requests only","No"],["Department Head","Create own requests; no workflow actions","Every request raised by his own department, and his own","Read only"],["Accountant","Accept, verify, reconcile, send to Audit","All payments; work mapped departments","Yes"],["Management","Approve and view exceptions","All companies mapped","Yes"],["Finance","Release approved payments — the final step","All approved payments","Yes"],["Audit Head","Configure programs, users and reports","All audit data","Yes"],["Administrator","Act at any workflow stage; manage logins, roles and passwords; run Material Management","Everything, all companies","Yes"],["Site Engineer","Raise material requests; receive at site","Own projects (none chosen: all)","—"],["Project Manager","Approve material requests","Own projects (none chosen: all)","—"],["QS","Check requests, split store and PO, validate POs","All projects","—"],["Procurement","Consolidate, enquire, raise POs, verify invoices","All projects","—"],["Procurement Manager","Approve POs, and all procurement work","All projects","—"],["Store","Receive POs (GRN), issue to site","All projects","—"],["Operations","Approve TRG-CORP (Corporate Purchase) and TRG-GENERAL (Office General Expense) material requests in place of the PM; view those projects' MRs and POs","TRG-CORP and TRG-GENERAL only","—"],["Management (Material)","Approve POs above the limit; view everything","All projects","Read only"],["IT Manager","Approve TRG-IT (IT Assets) material requests in place of the PM; view that project's MRs and POs","TRG-IT only","—"],["Material Admin","Material masters: vendors, projects, items, settings; follows receipts at site","Material Management","—"],["Vendor","Quote enquiries, acknowledge POs, upload invoices","Own supplier only","—"]];return <section className="panel user-table matrix"><table><thead><tr><th>ROLE</th><th>CAN ACT</th><th>VISIBILITY</th><th>DEPARTMENT CONTROL</th></tr></thead><tbody>{rows.map(r=><tr key={r[0]}><td><b>{r[0]}</b></td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}</tbody></table></section>}

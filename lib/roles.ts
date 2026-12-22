@@ -25,6 +25,11 @@ export const MATERIAL_ROLES={
 } as const;
 
 export type MaterialRoleName=keyof typeof MATERIAL_ROLES;
+
+/* The name a role is shown by, where it differs from the name it is saved under. The saved
+   name stays as it is - logins, sessions and the Material API all hold "QS". */
+const ROLE_LABELS:Record<string,string>={"QS":"Quantity Surveyor"};
+export const roleLabel=(r:string)=>ROLE_LABELS[r]||r;
 export type MaterialRoleCode=(typeof MATERIAL_ROLES)[MaterialRoleName];
 
 export const MATERIAL_ROLE_NAMES=Object.keys(MATERIAL_ROLES) as MaterialRoleName[];
