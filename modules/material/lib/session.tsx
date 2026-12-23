@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Counts, Me } from '@cm/shared';
-import { get, post } from './api';
+import { ApiError, get, post } from './api';
 
 /**
  * Who is signed in, and the badge counts.
@@ -29,7 +29,11 @@ export const meQuery = () => ({
   queryKey: ['me'] as const,
   queryFn: () => get<Me>('/me'),
   staleTime: 5 * 60_000,
-  retry: false,
+  // "No access" (401/403) is final; a dropped connection or a restarting server is tried again.
+  retry: (count: number, error: unknown) => {
+    const status = error instanceof ApiError ? error.status : 0;
+    return count < 3 && status !== 401 && status !== 403;
+  },
 });
 
 export const countsQuery = () => ({

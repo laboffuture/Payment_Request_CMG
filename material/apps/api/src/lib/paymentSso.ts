@@ -84,12 +84,18 @@ export async function paymentActorFor(token: string): Promise<PaymentActor | nul
   try {
     const res = await fetch(`${base()}/api/auth/session`, {
       headers: { cookie: cookieHeader(token) },
+      signal: AbortSignal.timeout(8_000),
     });
-    if (res.ok) {
-      const body = (await res.json()) as { actor?: PaymentActor | null };
-      if (body.actor?.userId) {
-        actor = { ...body.actor, email: (body.actor.email ?? '').toLowerCase() };
-      }
+    // A signed-out session is a 200 with no actor. Anything else (the Payment app
+    // restarting, overloaded or erroring) says nothing about the person, so it must not
+    // be remembered as "signed out": keep the last answer and ask again next time.
+    if (!res.ok) {
+      logger.warn({ status: res.status }, 'payment sso: session check failed');
+      return hit?.actor ?? null;
+    }
+    const body = (await res.json()) as { actor?: PaymentActor | null };
+    if (body.actor?.userId) {
+      actor = { ...body.actor, email: (body.actor.email ?? '').toLowerCase() };
     }
   } catch (err) {
     // The Payment app being down must not look like "signed out" for long.

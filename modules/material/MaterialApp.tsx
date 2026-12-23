@@ -5,7 +5,7 @@ import {Bell,BellRing,Boxes,ClipboardCheck,ClipboardList,FileBarChart,FilePlus2,
   FolderKanban,LayoutDashboard,Layers,ListChecks,Mail,MessagesSquare,Package,PackageCheck,
   PackagePlus,Printer,Receipt,ScrollText,ShoppingCart,Stamp,Tags,Truck,Upload,BadgeCheck,Warehouse,History} from "lucide-react";
 import {NAV,homeFor,resolveDeepLink,type Role} from "@cm/shared";
-import {setActiveMaterialRole} from "./lib/api";
+import {ApiError,setActiveMaterialRole} from "./lib/api";
 import {MaterialNavProvider,RouteParams,onMaterialPath,useMaterialLocation,useRouter} from "./lib/nav";
 import {SessionProvider,countsQuery,meQuery} from "./lib/session";
 import {ToastProvider} from "./components/Toast";
@@ -105,6 +105,11 @@ const ICONS:Record<string,ComponentType<{className?:string}>>={
 export type MaterialNavItem={href:string;label:string;icon:ComponentType<{className?:string}>;count:number};
 
 // ------------------------------------------------------------------- provider
+/* A load that failed for a passing reason (no connection, the server restarting) is tried
+   again a few times; an answer about the person or the request (401, 403, 404, 409...) is not. */
+const transientRetry=(count:number,error:unknown)=>{
+  const status=error instanceof ApiError?error.status:0;
+  return count<3&&(status===0||status>=500||status===429)};
 type Ctx={role:Role|null};
 const MaterialContext=createContext<Ctx>({role:null});
 
@@ -114,7 +119,7 @@ const MaterialContext=createContext<Ctx>({role:null});
    nothing seen as one role is shown as another. */
 export function MaterialProvider({role,person,children}:{role:Role|null;person:string;children:ReactNode}){
   setActiveMaterialRole(role??"");
-  const client=useMemo(()=>new QueryClient({defaultOptions:{queries:{refetchOnWindowFocus:false,retry:1}}}),
+  const client=useMemo(()=>new QueryClient({defaultOptions:{queries:{refetchOnWindowFocus:false,retry:transientRetry}}}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [role,person]);
   return <QueryClientProvider client={client}><MaterialNavProvider><ToastProvider>
@@ -157,8 +162,17 @@ export function MaterialScreen(){
 
   if(!role)return null;
   if(me.isLoading)return <div className="page mm"><p className="queue-empty">Loading…</p></div>;
-  if(me.isError||!me.data)return <div className="page mm"><div className="card">
-    <p className="queue-empty">This account has no access to Material Management in this role. Ask the administrator to check the role and, for a vendor, the supplier on the login.</p></div></div>;
+  /* Once known, who is signed in stays on screen: a background check that fails (the
+     server restarting) must not throw the open screen - and what was ticked on it - away. */
+  if(!me.data){
+    const status=me.error instanceof ApiError?me.error.status:0;
+    const denied=status===401||status===403;
+    return <div className="page mm"><div className="card">
+      <p className="queue-empty">{denied
+        ?"This account has no access to Material Management in this role. Ask the administrator to check the role and, for a vendor, the supplier on the login."
+        :"Material Management could not be reached just now."}</p>
+      {!denied&&<p className="queue-empty"><button type="button" className="mm-btn" onClick={()=>void me.refetch()}>Try again</button></p>}
+    </div></div>}
 
   return <SessionProvider me={me.data}><div className="page mm">
     <UpdatesBanner/>

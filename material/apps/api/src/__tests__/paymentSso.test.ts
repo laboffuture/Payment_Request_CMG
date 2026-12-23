@@ -33,6 +33,8 @@ interface PayUser {
   material?: { projectIds?: string[]; vendorId?: string };
 }
 
+/** set to a status to make the stand-in fail every session check, as a restarting app does */
+let payFailing = 0;
 const payUsers = new Map<string, PayUser>();
 const paySessions = new Map<string, PayUser>();
 let payment: Server;
@@ -59,6 +61,7 @@ function startPayment(): Promise<void> {
     const token = decodeURIComponent(cookieOf(req.headers.cookie));
 
     if (req.method === 'GET') {
+      if (payFailing) return json(payFailing, { error: 'restarting' });
       const u = paySessions.get(token);
       return json(200, { actor: u ? actorOf(u) : null });
     }
@@ -135,6 +138,8 @@ beforeEach(async () => {
   await resetDb();
   payUsers.clear();
   paySessions.clear();
+  payFailing = 0;
+  vi.restoreAllMocks();
 });
 
 // ---------------------------------------------------------------------------
@@ -262,6 +267,32 @@ describe('the same person is one account', () => {
     expect(out.status).toBe(200);
     expect(String(out.headers['set-cookie'])).toContain('cot_session=;');
     expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(401);
+  });
+
+  it('keeps a signed-in person signed in while the Payment app is briefly failing', async () => {
+    const p = person({ roles: ['Procurement'] });
+    const cookie = paymentSession(p);
+    expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(200);
+
+    // past the cache window, the Payment app answers 503 (it is restarting)
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    payFailing = 503;
+    const during = await request(app).get('/api/me').set('Cookie', cookie);
+    expect(during.status).toBe(200);
+    expect(during.body.role).toBe('PROC');
+
+    // once it is back, its answer counts again: here the session has ended
+    payFailing = 0;
+    paySessions.clear();
+    vi.spyOn(Date, 'now').mockReturnValue(later + 60_000);
+    expect((await request(app).get('/api/me').set('Cookie', cookie)).status).toBe(401);
+  });
+
+  it('does not let a failing Payment app sign in a session it never confirmed', async () => {
+    payFailing = 502;
+    const res = await request(app).get('/api/me').set('Cookie', 'cot_session=never-seen');
+    expect(res.status).toBe(401);
   });
 
   it("will not change a linked account's password here", async () => {

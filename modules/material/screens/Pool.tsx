@@ -80,7 +80,7 @@ export default function PoolPage() {
     queryFn: () => get<PoolRowDto[]>(`/pool?${params}`),
   });
 
-  const rows = pool.data ?? [];
+  const rows = useMemo(() => pool.data ?? [], [pool.data]);
 
   // The status view is fetched once it is opened, and again whenever the pool changes.
   const statusList = useQuery({
@@ -88,7 +88,7 @@ export default function PoolPage() {
     queryFn: () => get<MaterialStatusRowDto[]>(`/pool/status?${params}`),
     enabled: view === 'STATUS',
   });
-  const statusRows = statusList.data ?? [];
+  const statusRows = useMemo(() => statusList.data ?? [], [statusList.data]);
 
   // Every word typed must appear somewhere on the line: "cpvc 0003" finds CPVC items on MR ...0003.
   const shown = useMemo(() => {
@@ -551,6 +551,8 @@ export default function PoolPage() {
 
         {pool.isLoading ? (
           <div className="text-mut">Loading…</div>
+        ) : pool.isError && !pool.data ? (
+          <LoadFailed what="the materials to order" onRetry={() => void pool.refetch()} />
         ) : rows.length && !shown.length ? (
           <EmptyState text="No material matches that search or date range." />
         ) : rows.length ? (
@@ -615,6 +617,8 @@ export default function PoolPage() {
 
           {statusList.isLoading ? (
             <div className="text-mut">Loading…</div>
+          ) : statusList.isError && !statusList.data ? (
+            <LoadFailed what="the status of the materials" onRetry={() => void statusList.refetch()} />
           ) : statusShown.length ? (
             <DataTable
               columns={statusColumns}
@@ -668,6 +672,20 @@ export default function PoolPage() {
         />
       ) : null}
     </>
+  );
+}
+
+/** A list that did not load says so, with a retry - never "nothing waiting". */
+function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div className="card">
+      <p className="queue-empty">
+        Could not load {what} just now.{' '}
+        <Btn small onClick={onRetry}>
+          Try again
+        </Btn>
+      </p>
+    </div>
   );
 }
 
