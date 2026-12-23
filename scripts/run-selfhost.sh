@@ -28,8 +28,13 @@ trap cleanup SIGINT SIGTERM
 # WRANGLER_WRITE_LOGS=false stops the debug log files (they had reached 11 GB).
 export WRANGLER_WRITE_LOGS=false
 export WRANGLER_SEND_METRICS=false
-echo "[supervisor] Starting the worker on port $PORT (inspector off)..."
-PORT="$PORT" node scripts/selfhost-server.mjs &
+# Runs on Miniflare directly (scripts/selfhost-miniflare.mjs): no developer layer, about
+# 300 MB less memory and a two-second start. SELFHOST_LAUNCHER=wrangler goes back to the
+# wrangler launcher above.
+if [[ "${SELFHOST_LAUNCHER:-miniflare}" == "wrangler" ]]; then LAUNCHER=scripts/selfhost-server.mjs
+else LAUNCHER=scripts/selfhost-miniflare.mjs; fi
+echo "[supervisor] Starting the worker on port $PORT with $LAUNCHER..."
+PORT="$PORT" node "$LAUNCHER" &
 WRANGLER_PID=$!
 
 # Initial grace period for workerd compilation and binding
