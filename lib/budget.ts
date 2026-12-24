@@ -15,6 +15,12 @@ const NOT_SPENT=["Rejected","Audit Rejected"];
 export const countsAsSpent=(status:string)=>!NOT_SPENT.includes(status);
 export const isReleased=(status:string)=>PAID_STAGES.includes(status);
 
+/* Payments brought in from an earlier register (the Book2 import of Apr-Sep 2026) carry an
+   "import_source" entry in their extra fields. They are history from before the budgets were
+   kept here, so they are listed and reported but not counted against a job's budget. */
+export const IMPORT_SOURCE_ID="import_source";
+export const isImported=(extra:unknown)=>{
+  try{const v=JSON.parse(String(extra||"[]"));return Array.isArray(v)&&v.some(x=>x&&x.id===IMPORT_SOURCE_ID)}catch{return false}};
 export const jobKey=(code:unknown)=>String(code??"").trim().toUpperCase();
 
 export type JobBudget={code:string;project:string;location:string;budget:number;custom:boolean;

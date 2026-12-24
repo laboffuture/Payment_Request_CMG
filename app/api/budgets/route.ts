@@ -2,7 +2,7 @@ import{asc,eq}from"drizzle-orm";
 import{getDb}from"../../../db";
 import{paymentRequests,settingOptions,wfJobBudgets,wfLogs}from"../../../db/schema";
 import{requireAuth}from"../../../lib/auth";
-import{BUDGET_CURRENCY,DEFAULT_JOB_BUDGET,countsAsSpent,isReleased,jobKey,stateOf}from"../../../lib/budget";
+import{BUDGET_CURRENCY,DEFAULT_JOB_BUDGET,countsAsSpent,isImported,isReleased,jobKey,stateOf}from"../../../lib/budget";
 import type{JobBudget}from"../../../lib/budget";
 import{parseJobs}from"../../../lib/jobs";
 import{audit,bad,oops,str}from"../../../lib/workforce-api";
@@ -22,7 +22,7 @@ export async function GET(req:Request){
         .where(eq(settingOptions.listId,"payment.job")).orderBy(asc(settingOptions.position)),
       db.select().from(wfJobBudgets),
       db.select({jbCode:paymentRequests.jbCode,projectCode:paymentRequests.projectCode,amount:paymentRequests.amount,
-        currency:paymentRequests.currency,status:paymentRequests.status,paidAmount:paymentRequests.paidAmount}).from(paymentRequests)]);
+        currency:paymentRequests.currency,status:paymentRequests.status,paidAmount:paymentRequests.paidAmount,extra:paymentRequests.extra}).from(paymentRequests)]);
     const budgetOf=new Map(saved.map(b=>[b.code,b.budget]));
     const jobs=new Map<string,JobBudget>();
     const add=(code:string,project="",location="")=>{const k=jobKey(code);if(!k)return;
@@ -33,7 +33,7 @@ export async function GET(req:Request){
     let otherCurrency=0;
     for(const p of pays){
       const j=jobs.get(jobKey(p.jbCode))||jobs.get(jobKey(p.projectCode));
-      if(!j||!countsAsSpent(p.status))continue;
+      if(!j||!countsAsSpent(p.status)||isImported(p.extra))continue;
       if(p.currency!==BUDGET_CURRENCY){otherCurrency+=1;continue}
       const amt=Number(p.amount)||0;
       j.spent+=amt;j.requests+=1;
