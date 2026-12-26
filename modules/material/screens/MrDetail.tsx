@@ -1020,35 +1020,60 @@ function QsPanel({ mr }: { mr: MrDetailDto }) {
   // current state, so an item QS adds while the page is open is in the split too
   // (once it was left out and approved with nothing to buy).
   const [reviewEdits, setReview] = useState<Record<string, ReviewRow>>({});
-  const [splitEdits, setSplit] = useState<Record<string, SplitRow>>({});
+  const [splitEdits, setSplit] = useState<Record<string, Partial<SplitRow>>>({});
 
   const review = useMemo(() => {
     const fresh = reviewFrom(active);
     return Object.fromEntries(active.map((l) => [l.id, reviewEdits[l.id] ?? fresh[l.id]!]));
   }, [active, reviewEdits]);
-  const split = useMemo(
-    () =>
-      Object.fromEntries(
-        active.map((line) => {
-          const edited = splitEdits[line.id];
-          if (edited) return [line.id, edited];
-          // Prototype default: take what the store has, buy the rest.
-          const store = line.storeQty ?? Math.min(line.qty, Math.max(0, line.available));
-          const po = line.poQty || line.qty - store;
-          return [
-            line.id,
-            { storeQty: String(store), poQty: String(po), qsRemark: line.qsRemark },
-          ];
-        }),
-      ) as Record<string, SplitRow>,
-    [active, splitEdits],
-  );
+
+  /* From store is worked out from store stock: as much of the quantity QS is approving
+     as the store has available, shared out in line order when two lines ask for the same
+     item. For PO is the rest. Both follow the approved quantity until QS types a figure;
+     a typed figure stays as typed. */
+  const split = useMemo(() => {
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    const stockLeft = new Map<string, number>();
+    const rows: Record<string, SplitRow> = {};
+    for (const line of active) {
+      const edited = splitEdits[line.id] ?? {};
+      const row = review[line.id];
+      const approving = Math.max(0, Number(row?.qty ?? line.qty) || 0);
+      const key = line.itemId ?? '';
+      const left = key ? (stockLeft.get(key) ?? Math.max(0, line.available)) : 0;
+      const fromStock = row?.rejected ? 0 : round(Math.min(approving, left));
+      const storeQty = edited.storeQty ?? String(fromStock);
+      const store = Math.max(0, Number(storeQty) || 0);
+      const poQty = edited.poQty ?? String(row?.rejected ? 0 : round(Math.max(0, approving - store)));
+      if (key) stockLeft.set(key, round(Math.max(0, left - store)));
+      rows[line.id] = { storeQty, poQty, qsRemark: edited.qsRemark ?? line.qsRemark };
+    }
+    return rows;
+  }, [active, review, splitEdits]);
+
+  /* What the store can send for this line before QS types anything: what is available
+     less what earlier lines for the same item take. */
+  const stockFor = (id: string) => {
+    const target = active.find((l) => l.id === id);
+    if (!target?.itemId) return 0;
+    let left = Math.max(0, target.available);
+    for (const line of active) {
+      if (line.id === id) break;
+      if (line.itemId === target.itemId) left -= Math.max(0, Number(split[line.id]?.storeQty) || 0);
+    }
+    const approving = Math.max(0, Number(review[id]?.qty ?? target.qty) || 0);
+    return Math.round(Math.max(0, Math.min(approving, left)) * 1000) / 1000;
+  };
 
   const patchReview = (id: string, change: Partial<ReviewRow>) =>
     setReview((rows) => ({ ...rows, [id]: { ...(rows[id] ?? review[id]!), ...change } }));
 
   const patch = (id: string, change: Partial<SplitRow>) =>
-    setSplit((rows) => ({ ...rows, [id]: { ...(rows[id] ?? split[id]!), ...change } }));
+    setSplit((rows) => ({ ...rows, [id]: { ...rows[id], ...change } }));
+
+  /** Back to the figures worked out from store stock. */
+  const resetToStock = (id: string) =>
+    setSplit((rows) => ({ ...rows, [id]: { qsRemark: rows[id]?.qsRemark } }));
 
   const columns: Column<MrLineDetailDto>[] = [
     ...reviewColumns(review, patchReview, true).slice(0, 4),
@@ -1066,18 +1091,35 @@ function QsPanel({ mr }: { mr: MrDetailDto }) {
     {
       key: 'store',
       header: 'From store',
-      render: (l) => (
-        <input
-          type="number"
-          min={0}
-          step="any"
-          aria-label={`From store for ${l.name}`}
-          className="w-24 font-semibold"
-          disabled={review[l.id]?.rejected}
-          value={split[l.id]?.storeQty ?? '0'}
-          onChange={(e) => patch(l.id, { storeQty: e.target.value })}
-        />
-      ),
+      render: (l) => {
+        const typed =
+          splitEdits[l.id]?.storeQty !== undefined || splitEdits[l.id]?.poQty !== undefined;
+        return (
+          <span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              aria-label={`From store for ${l.name}`}
+              className="w-24 font-semibold"
+              disabled={review[l.id]?.rejected}
+              value={split[l.id]?.storeQty ?? '0'}
+              onChange={(e) => patch(l.id, { storeQty: e.target.value })}
+            />
+            {review[l.id]?.rejected ? null : typed ? (
+              <div className="text-xs">
+                <button type="button" className="text-ac underline" onClick={() => resetToStock(l.id)}>
+                  Use store stock ({qty(stockFor(l.id))})
+                </button>
+              </div>
+            ) : (
+              <div className="text-mut text-xs">
+                {l.itemId ? 'from store stock' : 'new item: none in store'}
+              </div>
+            )}
+          </span>
+        );
+      },
     },
     {
       key: 'po',
