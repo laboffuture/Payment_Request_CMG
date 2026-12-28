@@ -131,10 +131,19 @@ export default function Home(){
     found it as it had been hours earlier - no query, so no way to resubmit it until they
     reloaded the page. It is now re-read when the window regains focus, every minute, when
     a request is opened and after every decision, and an open request follows along. */
- const loadPayments=useCallback(()=>fetch("/api/payments").then(r=>r.json() as Promise<{payments?:Payment[]}>)
-   .then(x=>{if(!x.payments?.length)return;const fresh=x.payments;
+ /* Each re-read sends the version of the register this tab holds; when nothing has
+    changed the server says so in one short reply instead of sending the register again
+    (every tab reading it in full each minute was what wore the service's memory down).
+    A full copy is still fetched at least every ten minutes, whatever the answer. */
+ const registerVersion=useRef<{v:string;at:number}>({v:"",at:0});
+ const loadPayments=useCallback(()=>{
+   const held=registerVersion.current;
+   const since=held.v&&Date.now()-held.at<600000?`?since=${encodeURIComponent(held.v)}`:"";
+   return fetch(`/api/payments${since}`).then(r=>r.json() as Promise<{payments?:Payment[];unchanged?:boolean;version?:string}>)
+   .then(x=>{if(x.unchanged||!x.payments?.length)return;const fresh=x.payments;
+     registerVersion.current=x.version?{v:x.version,at:Date.now()}:{v:"",at:0};
      setPayments([...fresh,...seed]);
-     setDrawer(d=>d?(fresh.find(f=>f.id===d.id)||d):d)}).catch(()=>{}),[]);
+     setDrawer(d=>d?(fresh.find(f=>f.id===d.id)||d):d)}).catch(()=>{})},[]);
  useEffect(()=>{if(!userEmail||!payUser)return;loadPayments();
    const t=setInterval(loadPayments,60000);window.addEventListener("focus",loadPayments);
    return()=>{clearInterval(t);window.removeEventListener("focus",loadPayments)}},[userEmail,loadPayments]);

@@ -1,4 +1,4 @@
-import{and,asc,desc,eq,inArray,like,or}from"drizzle-orm";
+import{and,asc,desc,eq,inArray,like,or,sql}from"drizzle-orm";
 import{getDb}from"../../../db";
 import{auditLogs,paymentReleases,paymentRequests,wfAttachments}from"../../../db/schema";
 import{deleteFile}from"../../../lib/storage";
@@ -6,7 +6,7 @@ import{companyLock,departmentPeers,hasWriteRole,inCompany,requireAuth}from"../..
 import{emailsForRoles,notify,rolesActingOn}from"../../../lib/notify";
 import{FIELD_ORDER,REQUIRED_ON_SAVE,labelFor,ruleFor,isExpenseSubmission}from"../../../lib/payment-fields";
 import{checkExpenseLines}from"../../../lib/expense-lines";
-import{EXPENSES_BOOKED,FINANCE_STAGES,MANAGEMENT_APPROVAL,MANAGEMENT_ROLES,PAID_STAGES,QS_VERIFICATION,approversOf,isQsDepartment,needsManagementApproval}from"../../../lib/payment-stages";
+import{EXPENSES_BOOKED,FINANCE_STAGES,MANAGEMENT_APPROVAL,MANAGEMENT_SETTING,MANAGEMENT_ROLES,PAID_STAGES,QS_VERIFICATION,approversOf,isQsDepartment,needsManagementApproval}from"../../../lib/payment-stages";
 import{PAYMENT_QS}from"../../../lib/roles";
 import type{ManagementSetting}from"../../../lib/payment-stages";
 import{managementSetting,managementUsers}from"../../../lib/app-settings";
@@ -104,6 +104,21 @@ const mayApprove=(setting:ManagementSetting,company:string,actor:{email?:string;
   const named=approversOf(setting,company);
   return named.length?named.includes((actor?.email||"").toLowerCase()):roles.includes("Management")};
 
+/* A short fingerprint of what the register shows this reader: counts, highest ids and
+   latest change times of the tables it is built from, and the reader's scope. Read as one
+   small row, never the rows themselves. */
+async function registerVersion(db:Awaited<ReturnType<typeof getDb>>,peers:string[]|null,
+  lock:Awaited<ReturnType<typeof companyLock>>){
+  const[row]=await db.all<{v:string}>(sql`SELECT
+    (SELECT COUNT(*)||'.'||COALESCE(MAX(id),0)||'.'||COALESCE(MAX(updated_at),'')||'.'||COALESCE(MAX(last_action_at),'')
+       FROM payment_requests)
+    ||'|'||(SELECT COUNT(*)||'.'||COALESCE(MAX(id),0) FROM audit_logs)
+    ||'|'||(SELECT COUNT(*)||'.'||COALESCE(MAX(id),0) FROM payment_releases)
+    ||'|'||COALESCE((SELECT value FROM app_settings WHERE key=${MANAGEMENT_SETTING}),'') AS v`);
+  const text=`${row?.v??""}|${peers?peers.slice().sort().join(","):"*"}|${lock?JSON.stringify(lock):"*"}`;
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return[...new Uint8Array(digest).slice(0,12)].map(b=>b.toString(16).padStart(2,"0")).join("")}
+
 export async function GET(req:Request){
   try{
     const{actor,response}=await requireAuth(req,"read");
@@ -125,6 +140,17 @@ export async function GET(req:Request){
         .orderBy(asc(auditLogs.id));
       return Response.json({history});
     }
+    /* Has anything the register shows changed since the reader's last copy? Every open tab
+       asks once a minute, and reading the whole register each time is what made the
+       service's memory climb until it was killed: the local database keeps part of every
+       large result it hands back. So the screen sends the version it holds, and a reader
+       whose copy is current gets one short row instead of the register. The version
+       covers every write the list reflects - a request added, changed or deleted, a step
+       on any trail, a payment recorded - and what decides this reader's view of it: their
+       scope, their company and the management approvers. */
+    const version=await registerVersion(db,peers,lock);
+    const since=new URL(req.url).searchParams.get("since");
+    if(since&&since===version)return Response.json({unchanged:true,version});
     /* The whole register, newest first, and only then filtered to the reader. Any window
        hides the oldest requests from everybody once the register outgrows it - at 50 a
        requestor's own work vanished, and at 500 the oldest 51 (still awaiting release,
@@ -188,7 +214,7 @@ export async function GET(req:Request){
     const fromAudit=new Set(waiting.length?(await db.select({id:auditLogs.recordId}).from(auditLogs)
       .where(and(inArray(auditLogs.recordId,waiting),inArray(auditLogs.previousValue,AUDIT_STAGES),
         like(auditLogs.newValue,`${MANAGEMENT_APPROVAL}%`)))).map(r=>r.id):[]);
-    return Response.json({payments:mine.map(r=>({...r,
+    return Response.json({version,payments:mine.map(r=>({...r,
       canApprove:!!setting&&r.status===MANAGEMENT_APPROVAL&&mayApprove(setting,r.company,actor),
       afterAudit:r.status===MANAGEMENT_APPROVAL&&fromAudit.has(r.id),
       latestRemark:latest.get(r.id)?.remark||"",latestRemarkBy:latest.get(r.id)?.by||"",
