@@ -126,7 +126,7 @@ procurementRouter.get(
   requireAuth,
   authorize('PROC', 'ADMIN'),
   wrap(async (req, res) => {
-    res.json(await listPool(poolQuery.parse(req.query)));
+    res.json(await listPool(poolQuery.parse(req.query), actorOf(req)));
   }),
 );
 
@@ -148,7 +148,7 @@ procurementRouter.get(
     const approvedTo = text('approvedTo');
     const status = text('status');
     const words = text('q').toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = (await listMaterialStatus(poolQuery.parse(req.query))).filter((r) => {
+    const rows = (await listMaterialStatus(poolQuery.parse(req.query), actorOf(req))).filter((r) => {
       const due = (r.requiredDate || '').slice(0, 10);
       if (from && (!due || due < from)) return false;
       if (to && (!due || due > to)) return false;
@@ -305,7 +305,7 @@ procurementRouter.get(
   requireAuth,
   authorize('PROC', 'PROC_MGR', 'QS', 'MGMT', 'ADMIN'),
   wrap(async (req, res) => {
-    res.json(await listMaterialStatus(poolQuery.parse(req.query)));
+    res.json(await listMaterialStatus(poolQuery.parse(req.query), actorOf(req)));
   }),
 );
 
@@ -340,7 +340,7 @@ procurementRouter.get(
   '/pool/holds',
   requireAuth,
   authorize('PROC', 'QS', 'ADMIN'),
-  wrap(async (_req, res) => res.json(await listProcHolds())),
+  wrap(async (req, res) => res.json(await listProcHolds(actorOf(req)))),
 );
 
 procurementRouter.post(
@@ -365,7 +365,7 @@ procurementRouter.get(
   '/rfqs',
   requireAuth,
   authorize('PROC', 'PROC_MGR', 'QS', 'PM', 'SITE', 'MGMT', 'VIEW', 'OPS', 'IT', 'ADMIN'),
-  wrap(async (_req, res) => res.json(await listRfqs())),
+  wrap(async (req, res) => res.json(await listRfqs(actorOf(req)))),
 );
 
 procurementRouter.get(

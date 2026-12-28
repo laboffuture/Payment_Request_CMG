@@ -27,6 +27,7 @@ import { Mr, MrLine } from '../models/mr.js';
 import { Vendor } from '../models/masters.js';
 import type { Actor } from '../middleware/auth.js';
 import { resolvePicks } from './pool.service.js';
+import { assertTrack, trackFilter, trackOfMrLines } from '../lib/track.js';
 
 /**
  * Enquiries and the vendor's side of them.
@@ -90,9 +91,10 @@ const toVendorRow = (
 // Reads
 // ---------------------------------------------------------------------------
 
-export async function listRfqs(): Promise<RfqDto[]> {
+export async function listRfqs(actor?: Actor): Promise<RfqDto[]> {
   const [rfqs, lookups] = await Promise.all([
-    Rfq.find({}).sort({ createdAt: -1 }).lean(),
+    // LAB OF FUTURE's enquiries only for its own people.
+    Rfq.find(actor ? trackFilter(actor) : {}).sort({ createdAt: -1 }).lean(),
     buildLookups(),
   ]);
 
@@ -124,6 +126,7 @@ export async function getRfq(actor: Actor, id: string): Promise<RfqDetailDto> {
 
   const rfq = await Rfq.findById(id).lean();
   if (!rfq) throw notFound();
+  assertTrack(actor, rfq);
 
   const [lines, vendorRows, lookups] = await Promise.all([
     RfqLine.find({ rfqId: id }).lean(),
@@ -248,6 +251,9 @@ export async function createRfq(
   }
 
   const picks = await resolvePicks(input.picks);
+  // One enquiry is for one flow; LAB OF FUTURE's only from its people.
+  const track = await trackOfMrLines(picks.map((p) => oid(p.row.mrLineId)));
+  assertTrack(actor, { track });
 
   const vendors = await Vendor.find({ _id: { $in: input.vendorIds.map(oid) } })
     .select('_id')
@@ -259,6 +265,7 @@ export async function createRfq(
       [
         {
           no: await nextRfqNo(session),
+          track,
           status: 'OPEN',
           dueAt,
           note: input.note,
@@ -360,6 +367,7 @@ export async function extendRfq(
   const { outbox, previousJob } = await inTransaction(async (session) => {
     const rfq = await Rfq.findById(id).session(session);
     if (!rfq) throw notFound();
+    assertTrack(actor, rfq);
     if (rfq.status !== 'OPEN') throw conflict('This enquiry is no longer open');
     if (input.rv !== undefined && input.rv !== (rfq.rv ?? 0)) throw stale();
 
@@ -413,6 +421,7 @@ export async function cancelRfq(actor: Actor, id: string): Promise<void> {
   const jobId = await inTransaction(async (session) => {
     const rfq = await Rfq.findById(id).session(session);
     if (!rfq) throw notFound();
+    assertTrack(actor, rfq);
     if (rfq.status !== 'OPEN') throw conflict('This enquiry is no longer open');
 
     rfq.status = 'CLOSED';
@@ -721,6 +730,7 @@ export async function planAward(
 ): Promise<AwardPlan> {
   const rfq = await Rfq.findById(id).lean();
   if (!rfq) throw notFound();
+  assertTrack(actor, rfq);
   if (rfq.status !== 'OPEN') throw conflict('This enquiry has already been closed');
   if (input.rv !== undefined && input.rv !== (rfq.rv ?? 0)) throw stale();
 

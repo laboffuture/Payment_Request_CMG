@@ -186,6 +186,9 @@ export const MSG = {
   // --- generic --------------------------------------------------------
   notFound: 'Not found',
   forbidden: 'You do not have access to this record',
+  lofOnly: 'This is a LAB OF FUTURE record - only people with LAB OF FUTURE under Companies on their login work on it',
+  lofMixed: 'LAB OF FUTURE items and other items go to different approvers - put them on separate POs and enquiries',
+  lofRaiser: 'This project belongs to LAB OF FUTURE - only people with LAB OF FUTURE under Companies on their login can submit its requests',
   stale: 'Someone else changed this — refresh',
   noConnection: 'No connection — check your network',
   nothingToExport: 'Nothing to export',

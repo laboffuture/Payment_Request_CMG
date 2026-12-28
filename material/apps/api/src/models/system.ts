@@ -80,6 +80,8 @@ export interface INotification {
   exceptUserId: Types.ObjectId | null;
   /** the project it is about; a project-scoped SITE or PM user sees only their projects' rows */
   projectId: Types.ObjectId | null;
+  /** 'LOF': a role-addressed row reaches only LAB OF FUTURE people */
+  track: string;
   readBy: Types.ObjectId[];
   createdAt: Date;
 }
@@ -95,6 +97,7 @@ const notificationSchema = new Schema<INotification>(
     vendorId: optionalRefTo('Vendor'),
     exceptUserId: optionalRefTo('User'),
     projectId: optionalRefTo('Project'),
+    track: { type: String, default: '' },
     readBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     createdAt: { type: Date, default: Date.now, index: true },
   },
@@ -120,6 +123,8 @@ export interface IEmailOutbox {
   exceptUserId: Types.ObjectId | null;
   /** the project it is about; a role email then skips SITE / PM users kept to other projects */
   projectId: Types.ObjectId | null;
+  /** 'LOF': a role-addressed row reaches only LAB OF FUTURE people */
+  track: string;
   subject: string;
   body: string;
   status: EmailStatus;
@@ -141,6 +146,7 @@ const emailOutboxSchema = new Schema<IEmailOutbox>(
     toVendorId: optionalRefTo('Vendor'),
     exceptUserId: optionalRefTo('User'),
     projectId: optionalRefTo('Project'),
+    track: { type: String, default: '' },
     subject: { type: String, required: true },
     body: { type: String, default: '' },
     status: {

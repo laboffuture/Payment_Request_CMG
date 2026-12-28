@@ -33,6 +33,8 @@ export interface IUser extends Timestamped {
   /** SITE users: empty = every project. */
   projectIds: Types.ObjectId[];
   paymentUserId: string;
+  /** the companies ticked on the person's Payment login, by name (kept in step at sign-in) */
+  companies: string[];
   active: boolean;
   emailOn: boolean;
   passwordHash: string;
@@ -56,6 +58,7 @@ const userSchema = new Schema<IUser>(
     vendorId: optionalRefTo('Vendor'),
     projectIds: [{ type: Schema.Types.ObjectId, ref: 'Project' }],
     paymentUserId: { type: String, default: '', index: true },
+    companies: { type: [String], default: [] },
     active: { type: Boolean, default: true, index: true },
     emailOn: { type: Boolean, default: true },
     passwordHash: { type: String, required: true, select: false },
@@ -160,6 +163,8 @@ export interface IProject extends Timestamped {
   localEdit: boolean;
   /** a Payment app project deleted here: hidden, and the sync does not bring it back */
   removed: boolean;
+  /** '' = TOP ROCK GLOBAL; 'LAB OF FUTURE' = MRs on it follow that company's own flow */
+  company: string;
 }
 
 const projectSchema = new Schema<IProject>(
@@ -171,6 +176,7 @@ const projectSchema = new Schema<IProject>(
     active: { type: Boolean, default: true },
     localEdit: { type: Boolean, default: false },
     removed: { type: Boolean, default: false },
+    company: { type: String, default: '' },
   },
   baseOptions(),
 );

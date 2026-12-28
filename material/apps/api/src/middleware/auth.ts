@@ -10,6 +10,7 @@ import { firstApproverProjects, projectIdsOfRole } from '../lib/firstApprover.js
 /** An id no project has: a scope holding only this sees nothing. */
 const NO_PROJECT = '000000000000000000000000';
 import { ROLE_HEADER, materialUserFor, paymentActorFor, paymentSessionOf } from '../lib/paymentSso.js';
+import { isLofCompanyMember } from '../lib/track.js';
 
 export interface Actor {
   id: string;
@@ -21,6 +22,8 @@ export interface Actor {
   email: string;
   /** A QS who is also a Department Head on the Payment login: may read the Store Stock register. */
   qsHead?: boolean;
+  /** LAB OF FUTURE is ticked under Companies on the login: works that company's material flow. */
+  lof?: boolean;
 }
 
 declare global {
@@ -88,6 +91,7 @@ export async function requireAuth(
       name: user.name,
       email: user.email ?? '',
       qsHead: role === 'QS' && paymentRoles.includes('Department Head'),
+      lof: isLofCompanyMember(user.companies),
     };
     next();
   } catch (err) {

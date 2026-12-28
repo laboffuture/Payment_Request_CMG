@@ -3,6 +3,7 @@ import {
   EVENT_CODES,
   defaultRule,
   isProjectScopedRole,
+  LOF_COMPANY,
   type EventCode,
   type MailHealthDto,
   type NotifyRuleDto,
@@ -78,6 +79,7 @@ export async function addressesFor(row: {
   toVendorId?: unknown;
   exceptUserId?: unknown;
   projectId?: unknown;
+  track?: string;
 }): Promise<string[]> {
   const out: string[] = [];
   const add = (u: { active?: boolean; emailOn?: boolean; email?: string } | null) => {
@@ -102,6 +104,8 @@ export async function addressesFor(row: {
     if (row.projectId && isProjectScopedRole(row.toRole)) {
       filter.$or = [{ projectIds: { $size: 0 } }, { projectIds: row.projectId }];
     }
+    // LAB OF FUTURE's mail goes only to its people.
+    if (row.track === 'LOF') filter.companies = LOF_COMPANY;
     const users = await User.find(filter).select('active emailOn email').lean();
     users.forEach(add);
   }

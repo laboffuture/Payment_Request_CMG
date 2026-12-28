@@ -24,6 +24,8 @@ export interface MrIn {
   projectId: string;
   requiredDate: string;
   status: MrStatus;
+  /** 'LOF' for a LAB OF FUTURE request */
+  track?: string;
   createdBy: string;
   submittedAt?: string | null;
   closedAt?: string | null;

@@ -11,6 +11,7 @@ import { emit } from '../lib/notify.js';
 import { bumpSyncStamp } from '../lib/sync.js';
 import { enqueueEmails } from '../jobs/queues.js';
 import { canSeeProject, type Actor } from '../middleware/auth.js';
+import { assertTrack } from '../lib/track.js';
 import { Mr, MrLine } from '../models/mr.js';
 import { storeReceiptFiles } from './store.service.js';
 
@@ -34,6 +35,7 @@ async function forReview(actor: Actor, id: string, rv: number | undefined, sessi
   if (!isBuyer(actor.role)) throw forbidden();
   const mr = await Mr.findById(id).session(session);
   if (!mr) throw notFound();
+  assertTrack(actor, mr);
   if (mr.status !== 'PROC_REVIEW') {
     throw conflict('This petty cash request is no longer waiting for procurement');
   }

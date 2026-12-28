@@ -7,6 +7,7 @@ import {
 } from '@cm/shared';
 import { env } from '../env.js';
 import { EmailOutbox, Notification, NotifyRule } from '../models/system.js';
+import { trackOfLink } from './track.js';
 
 /**
  * Prototype: notify(ev, {title, body, link, to[]}) and rule(ev).
@@ -39,6 +40,11 @@ export interface EmitInput {
   projectId?: Types.ObjectId | string | null;
   /** the user who caused this — never notified (§9) */
   actorId: Types.ObjectId | string;
+  /**
+   * 'LOF': role-addressed rows and emails reach only LAB OF FUTURE people. When left out it
+   * is read from what the link points at (an MR, a PO or an enquiry).
+   */
+  track?: string;
   /** attach this PO's PDF to the email (PO_APPROVED → vendor) */
   attachPoId?: Types.ObjectId | string | null;
 }
@@ -84,6 +90,7 @@ export async function emit(
 ): Promise<string[]> {
   const rule = await ruleFor(event);
   const actor = String(input.actorId);
+  const track = input.track ?? (await trackOfLink(input.link ?? '', session));
   const seen = new Set<string>();
   const notifications: Record<string, unknown>[] = [];
   const emails: Record<string, unknown>[] = [];
@@ -114,6 +121,7 @@ export async function emit(
         vendorId: isVendor ? (r as { vendorId: unknown }).vendorId : null,
         exceptUserId: 'userId' in r ? null : input.actorId,
         projectId: input.projectId ?? null,
+        track,
         readBy: [],
         createdAt: new Date(),
       });
@@ -128,6 +136,7 @@ export async function emit(
         toVendorId: isVendor ? (r as { vendorId: unknown }).vendorId : null,
         exceptUserId: 'userId' in r ? null : input.actorId,
         projectId: input.projectId ?? null,
+        track,
         subject: EMAIL_SUBJECT_PREFIX + input.title,
         body: `${input.body ? `${input.body}\n\n` : ''}Open: ${appLink(link)}`,
         status: 'QUEUED',

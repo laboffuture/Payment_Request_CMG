@@ -22,6 +22,7 @@ import { enqueueEmails } from '../jobs/queues.js';
 import type { Actor } from '../middleware/auth.js';
 import { buildLookups, today } from '../lib/lookups.js';
 import { loadWorld } from '../lib/world.js';
+import { assertTrack, canSeeTrack, trackOfMrLines } from '../lib/track.js';
 import { Mr, MrLine } from '../models/mr.js';
 import { Po, PoLine } from '../models/po.js';
 import { closeMrIfComplete } from './mr.service.js';
@@ -84,10 +85,11 @@ const approvedDay = (mr: { qsAt?: Date | null; pmAt?: Date | null }): string => 
   return at ? new Date(at.getTime() + 330 * 60000).toISOString().slice(0, 10) : '';
 };
 
-export async function listPool(query: PoolQuery): Promise<PoolRowDto[]> {
+/** The pool. Given who is asking, LAB OF FUTURE's lines are left out for anybody outside it. */
+export async function listPool(query: PoolQuery, actor?: Actor): Promise<PoolRowDto[]> {
   const [world, lookups] = await Promise.all([loadWorld(), buildLookups()]);
   const now = today();
-  const rows = poolRows(world);
+  const rows = poolRows(world).filter((row) => !actor || canSeeTrack(actor, row.mr));
   const described = await MrLine.find({ _id: { $in: rows.map((r) => r.line.id) } })
     .select('description measurement procRemark qsReply qsReplyFiles qsReplyBy')
     .lean();
@@ -175,7 +177,7 @@ export async function listPool(query: PoolQuery): Promise<PoolRowDto[]> {
  *
  * Closed MRs are included - a fully delivered material usually belongs to one.
  */
-export async function listMaterialStatus(query: PoolQuery): Promise<MaterialStatusRowDto[]> {
+export async function listMaterialStatus(query: PoolQuery, actor?: Actor): Promise<MaterialStatusRowDto[]> {
   const [world, lookups] = await Promise.all([loadWorld({ includeClosed: true }), buildLookups()]);
   const mrById = new Map(world.mrs.map((m) => [String(m.id), m]));
   const poById = new Map(world.pos.map((p) => [String(p.id), p]));
@@ -183,6 +185,7 @@ export async function listMaterialStatus(query: PoolQuery): Promise<MaterialStat
   const picked = world.mrLines.filter((line) => {
     const mr = mrById.get(String(line.mrId));
     if (!mr || (mr.status !== 'APPROVED' && mr.status !== 'CLOSED')) return false;
+    if (actor && !canSeeTrack(actor, mr)) return false;
     if (line.lineStatus === 'REJECTED' || !line.itemId) return false;
     // Only what was approved to be bought; store-only lines are not procurement's.
     if (!(num(line.poQty) > 0) && (!line.procHold || line.procHold === 'NONE')) return false;
@@ -385,7 +388,7 @@ export async function holdPoolLines(
   files: Express.Multer.File[] = [],
 ): Promise<{ lines: number }> {
   const open = new Map(
-    (await listPool({ projectId: '', category: '' })).map((r) => [r.mrLineId, r]),
+    (await listPool({ projectId: '', category: '' }, actor)).map((r) => [r.mrLineId, r]),
   );
   const ids = [...new Set(input.mrLineIds)];
   const rows = ids.map((id) => {
@@ -393,6 +396,8 @@ export async function holdPoolLines(
     if (!row) throw badRequest('One of those lines is no longer open — refresh and try again');
     return row;
   });
+  // The query goes to the QS of the lines' own flow.
+  const track = await trackOfMrLines(ids);
 
   const isQuery = input.action === 'QUERY';
   // Stored first, so a file that is refused stops the query rather than sending it.
@@ -439,6 +444,7 @@ export async function holdPoolLines(
       body: `${rows.map((r) => r.itemName).join(', ')} — ${input.remark}`.slice(0, 500),
       link: 'qs:procurement',
       to: [{ role: 'QS' }],
+      track,
       actorId: actor.id,
     });
 
@@ -454,7 +460,7 @@ export async function holdPoolLines(
 }
 
 /** The lines waiting for QS's answer - QS acts on them, procurement watches them. */
-export async function listProcHolds(): Promise<ProcHoldDto[]> {
+export async function listProcHolds(actor?: Actor): Promise<ProcHoldDto[]> {
   const lines = await MrLine.find({ procHold: { $in: ['QUERY', 'REJECT'] } })
     .sort({ procAt: 1 })
     .lean();
@@ -464,10 +470,12 @@ export async function listProcHolds(): Promise<ProcHoldDto[]> {
     loadWorld(),
     buildLookups(),
     Mr.find({ _id: { $in: lines.map((l) => l.mrId) } })
-      .select('no projectId requiredDate')
+      .select('no projectId requiredDate track')
       .lean(),
   ]);
-  const mrOf = new Map(mrs.map((m) => [String(m._id), m]));
+  const mrOf = new Map(
+    mrs.filter((m) => !actor || canSeeTrack(actor, m)).map((m) => [String(m._id), m]),
+  );
 
   return lines.flatMap((l) => {
     const mr = mrOf.get(String(l.mrId));
@@ -525,6 +533,7 @@ export async function answerProcHold(
     }
     const mr = await Mr.findById(line.mrId).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     mrId = String(mr._id);
 
     const item = line.itemId ? lookups.item(line.itemId) : null;
@@ -602,6 +611,7 @@ export async function answerProcHold(
         : `${mr.no}: QS answered on ${item?.name ?? 'a material'} — back in Consolidate MRs`,
       body: changes.length ? `${input.remark} (changed: ${changes.join('; ')})` : input.remark,
       link: cancel ? `mr:${String(mr._id)}` : 'pool:answered',
+      track: mr.track ?? '',
       to: [
         { role: 'PROC' },
         // The requester is told only when their material will not be bought.

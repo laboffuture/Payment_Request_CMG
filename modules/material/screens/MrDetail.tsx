@@ -87,6 +87,7 @@ export default function MrDetailPage() {
             <span className="font-mono">{data.no || 'Draft'}</span>
             <Chip spec={mrChipFor(data.status, data.projectCode)} />
             <Tag label={REQUEST_TYPE_LABELS[data.requestType ?? 'MATERIAL'].toUpperCase()} tone="ac" />
+            {data.track === 'LOF' ? <Tag label="LAB OF FUTURE" tone="pur" /> : null}
           </span>
         }
         subtitle={

@@ -31,6 +31,7 @@ interface PayUser {
   password: string;
   mustChange?: boolean;
   material?: { projectIds?: string[]; vendorId?: string };
+  companies?: string[];
 }
 
 /** set to a status to make the stand-in fail every session check, as a restarting app does */
@@ -49,6 +50,7 @@ const actorOf = (u: PayUser) => ({
   roles: u.roles,
   employeeId: '',
   material: u.material ?? { projectIds: [], vendorId: '' },
+  ...(u.companies ? { companies: u.companies } : {}),
 });
 
 function startPayment(): Promise<void> {
@@ -196,6 +198,18 @@ describe('roles come from the one login', () => {
     p.roles = ['Accountant'];
     // a new session, as the change would bring after the cache window
     expect((await request(app).get('/api/me').set('Cookie', paymentSession(p))).status).toBe(401);
+  });
+
+  it('keeps the companies ticked on the login, and follows a change to them', async () => {
+    const p = person({ roles: ['QS'], companies: ['LAB OF FUTURE', 'TOP ROCK GLOBAL'] });
+    await request(app).get('/api/me').set('Cookie', paymentSession(p)).expect(200);
+    expect((await User.findOne({ paymentUserId: p.userId }).lean())?.companies).toEqual([
+      'LAB OF FUTURE',
+      'TOP ROCK GLOBAL',
+    ]);
+    p.companies = [];
+    await request(app).get('/api/me').set('Cookie', paymentSession(p)).expect(200);
+    expect((await User.findOne({ paymentUserId: p.userId }).lean())?.companies).toEqual([]);
   });
 
   it("keeps a site engineer to the projects on their login", async () => {

@@ -52,7 +52,8 @@ import { Mr, MrLine } from '../models/mr.js';
 import { Grn, GrnLine } from '../models/stock.js';
 import { Po, PoAlloc, PoLine, PoRevision, VendorDoc } from '../models/po.js';
 import { Rfq } from '../models/rfq.js';
-import { isBuyer, skipsQs, type PoValidator } from '@cm/shared';
+import { isBuyer, skipsQs, type MrTrack, type PoValidator } from '@cm/shared';
+import { LOF, assertTrack, trackFilter, trackOfMrLines } from '../lib/track.js';
 import type { Actor } from '../middleware/auth.js';
 import { sitePoIdsOf } from '../lib/siteScope.js';
 import { toCompanyDto, listVendors } from './masters.service.js';
@@ -97,6 +98,7 @@ async function toPoDto(
     displayNo: po.no + (num(po.rev) > 0 ? ` Rev ${po.rev}` : ''),
     rev: num(po.rev),
     status: po.status,
+    track: (po.track ?? '') as MrTrack,
     vendorId: String(po.vendorId),
     vendorName: lookups.vendorName(po.vendorId),
     companyId: String(po.companyId),
@@ -156,7 +158,8 @@ async function toPoDto(
 
 /** §3: a vendor only ever sees its own approved POs. */
 function listFilterFor(actor: Actor, query: PoListQuery): Record<string, unknown> {
-  const filter: Record<string, unknown> = {};
+  // LAB OF FUTURE's POs only for its own people.
+  const filter: Record<string, unknown> = { ...trackFilter(actor) };
 
   if (actor.role === 'VENDOR') {
     if (!actor.vendorId) throw forbidden();
@@ -167,6 +170,20 @@ function listFilterFor(actor: Actor, query: PoListQuery): Record<string, unknown
   }
 
   return filter;
+}
+
+/**
+ * Where a PO goes when procurement submits it: to the Procurement Manager - or, for
+ * LAB OF FUTURE, straight to QS for validation and then to management.
+ */
+const firstStage = (track: string | null | undefined): 'PENDING_APPROVAL' | 'QS_VALIDATION' =>
+  track === LOF ? 'QS_VALIDATION' : 'PENDING_APPROVAL';
+
+/** The flow of the MR lines a PO is made from; LAB OF FUTURE's only for its people. */
+async function trackForRows(actor: Actor, mrLineIds: unknown[], session?: ClientSession): Promise<MrTrack> {
+  const track = await trackOfMrLines(mrLineIds.map((id) => oid(String(id))), session);
+  assertTrack(actor, { track });
+  return track;
 }
 
 /** The stage of the approval chain each role is asked to act on. */
@@ -252,6 +269,7 @@ export async function listPos(
 export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
   const po = await Po.findById(id).lean();
   if (!po) throw notFound();
+  assertTrack(actor, po);
 
   const isVendor = actor.role === 'VENDOR';
   if (isVendor) {
@@ -842,6 +860,7 @@ export async function createPo(
   input: UpsertPoInput,
 ): Promise<{ id: string; no: string }> {
   const lookups = await buildLookups();
+  const track = await trackForRows(actor, input.rows.map((r) => r.mrLineId));
   await validatePoInput(input, null, lookups);
 
   const result = await inTransaction(async (session) => {
@@ -850,7 +869,8 @@ export async function createPo(
         {
           no: await nextOrderNo(session, input.rows.map((r) => r.mrLineId)),
           rev: 0,
-          status: input.submit ? 'PENDING_APPROVAL' : 'DRAFT',
+          track,
+          status: input.submit ? firstStage(track) : 'DRAFT',
           vendorId: input.vendorId,
           companyId: input.companyId,
           deliverTo: input.deliverTo,
@@ -913,6 +933,19 @@ async function notifySubmitted(
     ...new Set(allocs.map((a) => lookups.projectCode(a.projectId))),
   ].join(', ');
 
+  // LAB OF FUTURE: no Procurement Manager - QS validates first.
+  if (po.track === LOF) {
+    return emit(session, 'PO_QS_VALIDATION', {
+      title: `${displayPoNo(po as never)} ${revised ? 'revised — ' : ''}waiting for QS validation — ${lookups.vendorName(
+        po.vendorId,
+      )}, ${num(po.total)}`,
+      body: `LAB OF FUTURE · Projects: ${projects}`,
+      link: `po:${String(po._id)}`,
+      to: [{ role: 'QS' }],
+      track: LOF,
+      actorId: actor.id,
+    });
+  }
   return emit(session, 'PO_SUBMITTED', {
     title: `${displayPoNo(po as never)} ${revised ? 'revised — ' : ''}waiting for approval — ${lookups.vendorName(
       po.vendorId,
@@ -935,6 +968,7 @@ export async function updatePo(
   const result = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     const sub = isSubPoNo(po.no);
     if (!(sub ? SUB_EDITABLE : ['DRAFT', 'REJECTED']).includes(po.status)) {
       throw conflict(
@@ -968,8 +1002,10 @@ export async function updatePo(
       taxMode: input.taxMode,
       ...(input.currency ? { currency: input.currency } : {}),
       reason: input.reason,
-      status: input.submit ? 'PENDING_APPROVAL' : 'DRAFT',
     });
+    po.track = await trackForRows(actor, input.rows.map((r) => r.mrLineId), session);
+    po.status = input.submit ? firstStage(po.track) : 'DRAFT';
+    if (po.track === LOF) po.validatorRole = 'QS';
 
     const totals = await writePoLines(po._id, input.rows, input.taxMode, session, input.workLines, actor.id);
     Object.assign(po, totals);
@@ -982,7 +1018,9 @@ export async function updatePo(
       po._id,
       input.submit ? AUDIT.PO_EDITED_SUBMITTED : AUDIT.PO_EDITED,
       actor.id,
-      inApproval ? 'Changed while in approval - approval starts again from the Procurement Manager' : '',
+      inApproval
+        ? `Changed while in approval - approval starts again from ${po.track === LOF ? 'QS' : 'the Procurement Manager'}`
+        : '',
     );
 
     const outbox = input.submit
@@ -1016,6 +1054,7 @@ export async function revisePo(
   const result = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
     const [lines, allocs] = await Promise.all([
@@ -1042,7 +1081,7 @@ export async function revisePo(
     po.approvedBy = null;
     po.approvedAt = null;
     po.vendorAckAt = null;
-    po.status = 'PENDING_APPROVAL';
+    po.status = firstStage(po.track);
     Object.assign(po, {
       companyId: oid(input.companyId),
       deliverTo: input.deliverTo,
@@ -1090,11 +1129,12 @@ export async function submitPo(actor: Actor, id: string): Promise<void> {
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (!['DRAFT', 'REJECTED'].includes(po.status)) {
       throw conflict('This PO has already been submitted');
     }
 
-    po.status = 'PENDING_APPROVAL';
+    po.status = firstStage(po.track);
     await po.save({ session });
 
     await writeAudit(session, 'PO', po._id, AUDIT.PO_RAISED, actor.id);
@@ -1137,6 +1177,7 @@ export async function approvePo(
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (po.status !== 'PENDING_APPROVAL') throw conflict(MSG.poNotWithProcMgr);
     // §3: nobody approves their own PO.
     if (String(po.createdBy) === actor.id) throw forbidden(MSG.poOwnPo);
@@ -1204,6 +1245,7 @@ export async function validatePo(
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (po.status !== (isIt ? 'IT_VALIDATION' : 'QS_VALIDATION')) throw conflict(MSG.poNotWithQs);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
@@ -1295,6 +1337,7 @@ export async function mgmtApprovePo(
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (po.status !== 'MGMT_APPROVAL') throw conflict(MSG.poNotWithMgmt);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
@@ -1369,6 +1412,7 @@ export async function mgmtRejectPo(
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (po.status !== 'MGMT_APPROVAL') throw conflict(MSG.poNotWithMgmt);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
@@ -1438,6 +1482,7 @@ export async function rejectPo(
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (po.status !== 'PENDING_APPROVAL') throw conflict(MSG.poNotWithProcMgr);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
@@ -1475,6 +1520,7 @@ export async function cancelPo(actor: Actor, id: string, input: PoCancelInput): 
   await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     const cancellable = [
       'DRAFT',
       'PENDING_APPROVAL',
@@ -1518,6 +1564,7 @@ export async function deletePo(actor: Actor, id: string): Promise<{ no: string }
   const removed = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
 
     const received = await Grn.exists({ poId: po._id });
     if (received) {
@@ -1607,6 +1654,7 @@ export async function attachPoFiles(
   if (!PO_FILE_KINDS.includes(kind)) throw badRequest('Attach the file as a quotation or a comparison');
   const po = await Po.findById(id);
   if (!po) throw notFound();
+  assertTrack(actor, po);
   if (!mayAttach(actor, po.status)) throw forbidden();
 
   const already = ((po.files ?? []) as { kind?: string }[]).filter(
@@ -1656,6 +1704,7 @@ export async function attachPoFiles(
 export async function removePoFile(actor: Actor, id: string, fileId: string): Promise<BoqFileDto[]> {
   const po = await Po.findById(id).lean();
   if (!po) throw notFound();
+  assertTrack(actor, po);
   if (!mayDetach(actor, po.status)) {
     throw conflict('Files can be removed only until the PO is approved');
   }
@@ -1674,6 +1723,7 @@ export async function removePoFile(actor: Actor, id: string, fileId: string): Pr
 export async function poFileLinks(actor: Actor, id: string): Promise<BoqFileDto[]> {
   const po = await Po.findById(id).lean();
   if (!po) throw notFound();
+  assertTrack(actor, po);
   if (actor.role === 'VENDOR') throw forbidden();
   const own = await sitePoIdsOf(actor);
   if (own && !own.has(String(po._id))) throw forbidden();
@@ -1687,6 +1737,7 @@ export async function acknowledgePo(actor: Actor, id: string): Promise<void> {
   await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (String(po.vendorId) !== actor.vendorId) throw forbidden();
     if (!['APPROVED', 'PARTIAL'].includes(po.status)) {
       throw conflict('This PO cannot be acknowledged');
@@ -1710,6 +1761,7 @@ export async function setPoPayment(actor: Actor, id: string, input: PoPaymentInp
   await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
+    assertTrack(actor, po);
     if (!['APPROVED', 'PARTIAL', 'RECEIVED'].includes(po.status)) {
       throw conflict('Payment can be marked only after management has approved the PO');
     }
@@ -1765,12 +1817,14 @@ export async function awardRfq(
     const outbox: string[] = [];
 
     for (const vendor of plan.byVendor) {
+      const track = await trackForRows(actor, vendor.rows.map((r) => r.mrLineId), session);
       const [po] = await Po.create(
         [
           {
             no: await nextOrderNo(session, vendor.rows.map((r) => r.mrLineId)),
             rev: 0,
-            status: plan.submit ? 'PENDING_APPROVAL' : 'DRAFT',
+            track,
+            status: plan.submit ? firstStage(track) : 'DRAFT',
             vendorId: vendor.vendorId,
             companyId: company._id,
             // A multi-project award always goes to the main store (d)(18).

@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import type { NotificationDto } from '@cm/shared';
 import { projectScopeOf, type Actor } from '../middleware/auth.js';
 import { Notification } from '../models/system.js';
+import { LOF, worksLof } from '../lib/track.js';
 import { bumpSyncStamp } from '../lib/sync.js';
 import { notFound } from '../lib/errors.js';
 
@@ -21,6 +22,9 @@ function audienceFilter(actor: Actor): Record<string, unknown> {
     userId: null,
     exceptUserId: { $ne: new Types.ObjectId(actor.id) },
   };
+
+  // LAB OF FUTURE's role-addressed rows: only for its people.
+  if (!worksLof(actor)) roleClause.track = { $ne: LOF };
 
   // A Site Engineer or Project Manager kept to some projects: not the other projects' rows.
   const scope = projectScopeOf(actor);

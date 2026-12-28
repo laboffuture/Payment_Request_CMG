@@ -10,6 +10,7 @@ import type {
   DeliverTo,
   LedgerDocType,
   MasterSource,
+  MrTrack,
   PoPaymentMode,
   Role,
   TaxMode,
@@ -75,6 +76,8 @@ export interface ProjectDto extends Doc {
   source: MasterSource;
   sourceLabel: string;
   active: boolean;
+  /** '' = TOP ROCK GLOBAL (the CMG flow); 'LAB OF FUTURE' = that company's own flow */
+  company: string;
   mrCount?: number;
 }
 
@@ -207,6 +210,8 @@ export interface MrDto extends Doc {
   remarks: string;
   /** the site engineer's choice: SITE or STORE; '' when not asked or not chosen */
   deliverTo: DeliverTo | '';
+  /** 'LOF' when submitted on a LAB OF FUTURE project: worked only by LAB OF FUTURE people */
+  track: MrTrack;
   status: MrStatus;
   createdBy: string;
   createdByName: string;
@@ -360,6 +365,8 @@ export interface PoDto extends Doc {
   displayNo: string;
   rev: number;
   status: PoStatus;
+  /** 'LOF' for a LAB OF FUTURE PO: Procurement -> QS -> Management, no Procurement Manager */
+  track: MrTrack;
   vendorId: string;
   vendorName: string;
   companyId: string;

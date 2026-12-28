@@ -128,6 +128,7 @@ export async function listProjects(withCounts = false): Promise<ProjectDto[]> {
     source: p.source as MasterSource,
     sourceLabel: SOURCE_LABELS[p.source as MasterSource],
     active: !!p.active,
+    company: p.company ?? '',
     ...(withCounts ? { mrCount: counts.get(String(p._id)) ?? 0 } : {}),
   }));
 }
@@ -168,12 +169,18 @@ export async function updateProject(id: string, input: CreateProjectInput): Prom
     throw conflict(`${project.code} is the ${dept.project} project ${dept.approver} approves - its code cannot be changed`);
   }
 
-  if (project.code === input.code && project.name === input.name) {
+  const company = input.company ?? project.company ?? '';
+  if (project.code === input.code && project.name === input.name && (project.company ?? '') === company) {
     return (await listProjects()).find((p) => p.id === id)!;
+  }
+  // A Payment app project keeps a local code or name; its company is always set here.
+  if (project.source === 'PAYMENT_APP' && (project.code !== input.code || project.name !== input.name)) {
+    project.localEdit = true;
   }
   project.code = input.code;
   project.name = input.name;
-  if (project.source === 'PAYMENT_APP') project.localEdit = true;
+  // Requests already submitted keep the flow they started in; new ones follow this.
+  project.company = company;
   await project.save();
   await bumpSyncStamp();
   return (await listProjects()).find((p) => p.id === id)!;

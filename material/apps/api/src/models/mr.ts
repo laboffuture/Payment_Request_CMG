@@ -32,6 +32,8 @@ import {
 export interface IMr extends Timestamped {
   no: string;
   projectId: Types.ObjectId;
+  /** 'LOF' once submitted on a LAB OF FUTURE project; '' is the CMG flow */
+  track: string;
   /** YYYY-MM-DD */
   requiredDate: string;
   remarks: string;
@@ -93,6 +95,7 @@ const mrSchema = new Schema<IMr>(
     // Indexed below with a partial filter, since drafts share the empty string.
     no: { type: String, default: '', trim: true },
     projectId: refTo('Project'),
+    track: { type: String, default: '', index: true },
     // A draft may be saved before the date is chosen; submitting requires it (mr.service).
     requiredDate: { type: String, default: '' },
     remarks: { type: String, default: '' },

@@ -8,6 +8,7 @@ import { unreadCount } from './notification.service.js';
 import { projectScopeOf } from '../middleware/auth.js';
 import { firstApproverProjects } from '../lib/firstApprover.js';
 import { sitePoIdsOf } from '../lib/siteScope.js';
+import { LOF, canSeeTrack, trackFilter, worksLof } from '../lib/track.js';
 
 /**
  * Sidebar badges.
@@ -19,6 +20,8 @@ import { sitePoIdsOf } from '../lib/siteScope.js';
 export async function countsFor(actor: Actor): Promise<Counts> {
   const counts: Counts = { notifications: await unreadCount(actor) };
   const role = actor.role;
+  // LAB OF FUTURE's work is counted only for its own people.
+  const tf = trackFilter(actor);
 
   // MRs waiting for their first approval: the PM's, or for Operations and the IT Manager
   // their own project's (the PM never sees those).
@@ -27,6 +30,7 @@ export async function countsFor(actor: Actor): Promise<Counts> {
     const depts = [...(await firstApproverProjects()).keys()];
     counts.pmQueue = await Mr.countDocuments({
       status: 'PM_PENDING',
+      ...tf,
       ...(scope ? { projectId: { $in: scope } } : {}),
       ...(role === 'PM' && depts.length ? { $and: [{ projectId: { $nin: depts } }] } : {}),
     });
@@ -34,11 +38,15 @@ export async function countsFor(actor: Actor): Promise<Counts> {
 
   if (role === 'QS') {
     // MRs to split, plus the lines procurement sent back with a query or a rejection.
+    const hidden = worksLof(actor) ? [] : await Mr.distinct('_id', { track: LOF });
     counts.qsQueue =
-      (await Mr.countDocuments({ status: 'QS_PENDING' })) +
-      (await MrLine.countDocuments({ procHold: { $in: ['QUERY', 'REJECT'] } }));
-    // POs the Procurement Manager has passed on for QS to validate.
-    counts.poValidations = await Po.countDocuments({ status: 'QS_VALIDATION' });
+      (await Mr.countDocuments({ status: 'QS_PENDING', ...tf })) +
+      (await MrLine.countDocuments({
+        procHold: { $in: ['QUERY', 'REJECT'] },
+        ...(hidden.length ? { mrId: { $nin: hidden } } : {}),
+      }));
+    // POs the Procurement Manager has passed on for QS to validate (LAB OF FUTURE's come straight).
+    counts.poValidations = await Po.countDocuments({ status: 'QS_VALIDATION', ...tf });
   }
 
   if (role === 'IT') {
@@ -47,24 +55,25 @@ export async function countsFor(actor: Actor): Promise<Counts> {
   }
 
   if (role === 'MGMT') {
-    counts.poMgmtApprovals = await Po.countDocuments({ status: 'MGMT_APPROVAL' });
+    counts.poMgmtApprovals = await Po.countDocuments({ status: 'MGMT_APPROVAL', ...tf });
   }
 
   if (isBuyer(role)) {
     const world = await loadWorld();
-    counts.pool = poolRows(world).length;
+    counts.pool = poolRows(world).filter((row) => canSeeTrack(actor, row.mr)).length;
     counts.docs = await VendorDoc.countDocuments({ status: 'SUBMITTED' });
   }
 
   if (isBuyer(role)) {
     // Project petty cash waiting for procurement's review.
-    counts.pettyCash = await Mr.countDocuments({ status: 'PROC_REVIEW' });
+    counts.pettyCash = await Mr.countDocuments({ status: 'PROC_REVIEW', ...tf });
   }
 
   if (role === 'PROC_MGR') {
     counts.poApprovals = await Po.countDocuments({
       status: 'PENDING_APPROVAL',
       createdBy: { $ne: actor.id },
+      ...tf,
     });
   }
 

@@ -25,6 +25,7 @@ import {
   type QsApproveInput,
   type TrailRowDto,
   type UpsertMrInput,
+  type MrTrack,
 } from '@cm/shared';
 import { inTransaction } from '../db.js';
 import { AUDIT, writeAudit } from '../lib/audit.js';
@@ -47,6 +48,7 @@ import { EmailOutbox, Notification } from '../models/system.js';
 import { Po, PoAlloc } from '../models/po.js';
 import { Rfq, RfqLine } from '../models/rfq.js';
 import { canSeeProject, projectScopeOf, type Actor } from '../middleware/auth.js';
+import { LOF, assertTrack, trackFilter, trackOfProject, worksLof } from '../lib/track.js';
 import { toCompanyDto } from './masters.service.js';
 
 /**
@@ -172,6 +174,7 @@ export function toMrDto(
     remarks: mr.remarks ?? '',
     requestType: mr.requestType ?? 'MATERIAL',
     deliverTo: mr.deliverTo ?? '',
+    track: (mr.track ?? '') as MrTrack,
     status: mr.status,
     createdBy: String(mr.createdBy),
     createdByName: lookups.userName(mr.createdBy),
@@ -241,6 +244,8 @@ function listFilterFor(
   if (filter.$or && (query.queue || query.status)) delete filter.$or;
 
   if (query.projectId) filter.projectId = oid(query.projectId);
+  // LAB OF FUTURE's requests only for its own people.
+  Object.assign(filter, trackFilter(actor));
 
   // A project-scoped site engineer or project manager never sees another project's request.
   const scope = projectScopeOf(actor);
@@ -257,6 +262,7 @@ function listFilterFor(
 
 function assertCanRead(actor: Actor, mr: Record<string, any>): void {
   if (actor.role === 'VENDOR') throw forbidden();
+  assertTrack(actor, mr);
   if (mr.status === 'DRAFT' && String(mr.createdBy) !== actor.id) throw forbidden();
   if (!canSeeProject(actor, String(mr.projectId))) throw forbidden();
 }
@@ -268,6 +274,16 @@ function assertCanRead(actor: Actor, mr: Record<string, any>): void {
  */
 const submittedStatus = (actor: Actor, deptApproved: boolean): 'PM_PENDING' | 'QS_PENDING' =>
   actor.role === 'PM' && !deptApproved ? 'QS_PENDING' : 'PM_PENDING';
+
+/**
+ * The flow a request takes, fixed when it is first submitted: LAB OF FUTURE's own when the
+ * project belongs to that company - and then only its people may submit it.
+ */
+async function submittedTrack(actor: Actor, projectId: unknown, session: ClientSession): Promise<MrTrack> {
+  const track = await trackOfProject(projectId, session);
+  if (track === LOF && !worksLof(actor)) throw badRequest(MSG.lofRaiser);
+  return track;
+}
 
 /** Prototype: canEdit — the creator, while the MR is a draft or sent back. */
 const canEdit = (actor: Actor, mr: Record<string, any>): boolean =>
@@ -706,6 +722,7 @@ async function newMrDocument(
 ) {
   const project = await Project.findById(input.projectId).select('code').session(session).lean();
   const deptApproved = !!firstApproverOf(input.projectId, await firstApproverProjects());
+  const track = input.submit ? await submittedTrack(actor, input.projectId, session) : '';
 
   const [mr] = await Mr.create(
     [
@@ -718,6 +735,7 @@ async function newMrDocument(
         deliverTo: deliverToFrom(actor, input),
         status: input.submit ? submittedStatus(actor, deptApproved) : 'DRAFT',
         createdBy: actor.id,
+        track,
         submittedAt: input.submit ? new Date() : null,
         ...(input.submit && actor.role === 'PM' && !deptApproved ? { pmBy: actor.id, pmAt: new Date() } : {}),
       },
@@ -965,6 +983,8 @@ export async function updateMr(
         mr.no = await nextMrNo(project!.code, session, mr.requestType);
       }
       const deptApproved = !!firstApproverOf(mr.projectId, await firstApproverProjects());
+      // The flow is fixed when the request is first submitted; one sent back keeps it.
+      if (!mr.submittedAt) mr.track = await submittedTrack(actor, mr.projectId, session);
       mr.status = submittedStatus(actor, deptApproved);
       mr.submittedAt = new Date();
       if (actor.role === 'PM' && !deptApproved) {
@@ -1002,6 +1022,7 @@ export async function deleteMr(actor: Actor, id: string): Promise<void> {
   await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (String(mr.createdBy) !== actor.id) throw forbidden();
     if (mr.status !== 'DRAFT') throw conflict(MSG.mrDeleteNotAllowed);
 
@@ -1024,6 +1045,7 @@ export async function adminDeleteMr(actor: Actor, id: string): Promise<{ no: str
   const { no, files } = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
 
     const lineIds = (
       await MrLine.find({ mrId: mr._id }).select('_id').session(session).lean()
@@ -1306,6 +1328,7 @@ export async function pmApprove(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     await assertFirstApprover(actor, mr);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1410,6 +1433,7 @@ export async function pmSendBack(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     await assertFirstApprover(actor, mr);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1444,6 +1468,7 @@ export async function pmReject(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     await assertFirstApprover(actor, mr);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1487,6 +1512,7 @@ function toBoqFileDto(file: Record<string, any>): BoqFileDto {
 async function mrForBoqEdit(actor: Actor, id: string) {
   const mr = await Mr.findById(id);
   if (!mr) throw notFound();
+  assertTrack(actor, mr);
   if (String(mr.createdBy) !== actor.id) throw forbidden();
   if (!canEdit(actor, mr)) throw conflict(MSG.mrEditNotAllowed);
   return mr;
@@ -1648,6 +1674,7 @@ export async function qsApprove(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (mr.status !== 'QS_PENDING') {
       throw conflict('This MR is no longer waiting for QS');
     }
@@ -1829,6 +1856,7 @@ export async function sendBackMr(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1868,6 +1896,7 @@ export async function queryMrLines(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1919,6 +1948,7 @@ export async function dropMrLine(
   await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     const line = await MrLine.findOne({ _id: lineId, mrId: mr._id }).session(session);
     if (!line) throw notFound();
@@ -1950,6 +1980,7 @@ export async function rejectMr(
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -2091,6 +2122,7 @@ export async function qsCloseAsPurchased(actor: Actor, id: string, input: MrComm
   const outboxIds = await inTransaction(async (session) => {
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
+    assertTrack(actor, mr);
     if (!canQsClose(actor, mr)) throw conflict('Only an MR waiting for QS, or approved and still open, can be closed here');
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 

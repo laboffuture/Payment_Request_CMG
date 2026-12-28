@@ -101,6 +101,7 @@ export default function PoDetailPage() {
             <span className="flex items-center gap-3 flex-wrap">
               <span className="font-mono">{data.displayNo}</span>
               <Chip spec={chipFor(PO_ST, data.status)} />
+              {data.track === 'LOF' ? <Tag label="LAB OF FUTURE" tone="pur" /> : null}
             </span>
           }
           subtitle={

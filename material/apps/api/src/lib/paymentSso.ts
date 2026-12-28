@@ -33,6 +33,8 @@ export interface PaymentActor {
   roles: string[];
   /** Material scope held on the login: a site engineer's projects, a vendor's supplier. */
   material?: { projectIds?: string[]; vendorId?: string };
+  /** The companies ticked on the person's employee record, by name. */
+  companies?: string[];
 }
 
 /**
@@ -175,6 +177,7 @@ export async function materialUserFor(actor: PaymentActor, requested = '') {
     role: roles[0]!,
     projectIds: roles.includes('SITE') || roles.includes('PM') ? projectIds : [],
     vendorId: roles.includes('VENDOR') ? vendorId : null,
+    companies: [...new Set((actor.companies ?? []).map(String))].sort(),
     active: true,
   };
 
@@ -200,11 +203,14 @@ export async function materialUserFor(actor: PaymentActor, requested = '') {
     user.role !== want.role ||
     !user.active ||
     String(user.vendorId ?? '') !== String(want.vendorId ?? '') ||
-    (user.projectIds ?? []).map(String).join(',') !== want.projectIds.join(',');
+    (user.projectIds ?? []).map(String).join(',') !== want.projectIds.join(',') ||
+    // Only once the Payment app sends companies: an older one must not wipe them.
+    (actor.companies !== undefined && (user.companies ?? []).join('|') !== want.companies.join('|'));
   if (differs) {
-    await User.updateOne({ _id: user._id }, { $set: want });
+    const set = actor.companies === undefined ? { ...want, companies: user.companies ?? [] } : want;
+    await User.updateOne({ _id: user._id }, { $set: set });
     await bumpSyncStamp();
-    user = { ...user, ...want, vendorId: want.vendorId as never, projectIds: want.projectIds as never };
+    user = { ...user, ...set, vendorId: want.vendorId as never, projectIds: want.projectIds as never };
   }
   return { user, role };
 }

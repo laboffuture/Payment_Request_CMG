@@ -369,6 +369,23 @@ export const QS_SKIP_PROJECT_CODES = ['TRG-IT'] as const;
 export const skipsQs = (code: string | null | undefined): boolean =>
   QS_SKIP_PROJECT_CODES.some((c) => codeKey(c) === codeKey(code));
 
+/**
+ * Companies with their own material flow. An MR on a project of such a company is stamped
+ * with its track when submitted, and from then on only people who have that company ticked
+ * under Companies on their login work on it - and see it - at every step: Project Manager,
+ * QS, Procurement, QS again for the PO, then Management. Its POs skip the Procurement
+ * Manager. Everything else (track '') is the CMG flow, unchanged.
+ */
+export const LOF_COMPANY = 'LAB OF FUTURE';
+export const MR_TRACKS = ['', 'LOF'] as const;
+export type MrTrack = (typeof MR_TRACKS)[number];
+/** The company a project belongs to, as offered on the Projects screen. */
+export const PROJECT_COMPANIES = ['', LOF_COMPANY] as const;
+export type ProjectCompany = (typeof PROJECT_COMPANIES)[number];
+export const trackOfCompany = (company: string | null | undefined): MrTrack =>
+  company === LOF_COMPANY ? 'LOF' : '';
+export const TRACK_LABEL: Record<MrTrack, string> = { '': 'TOP ROCK GLOBAL', LOF: LOF_COMPANY };
+
 /** The projects a first-approver role is kept to (Operations has more than one). */
 export const firstApproverProjectsOfRole = (role: string): FirstApproverProject[] =>
   FIRST_APPROVER_PROJECTS.filter((p) => p.role === role);

@@ -17,6 +17,8 @@ import {
 export interface IRfq extends Timestamped {
   no: string;
   status: RfqStatus;
+  /** 'LOF' when it asks for LAB OF FUTURE MRs' lines */
+  track: string;
   dueAt: Date;
   note: string;
   createdBy: Types.ObjectId;
@@ -27,6 +29,7 @@ export interface IRfq extends Timestamped {
 const rfqSchema = new Schema<IRfq>(
   {
     no: { type: String, required: true, trim: true },
+    track: { type: String, default: '' },
     status: {
       type: String,
       enum: RFQ_STATUSES,

@@ -87,6 +87,7 @@ export async function loadWorld(opts: WorldOptions = {}): Promise<World> {
     projectId: String(m.projectId),
     requiredDate: m.requiredDate,
     status: m.status,
+    track: m.track ?? '',
     createdBy: String(m.createdBy),
     submittedAt: m.submittedAt ? m.submittedAt.toISOString() : null,
     closedAt: m.closedAt ? m.closedAt.toISOString() : null,

@@ -1,6 +1,6 @@
-import{eq}from"drizzle-orm";
+import{eq,inArray}from"drizzle-orm";
 import{getDb}from"../../../../db";
-import{wfUsers}from"../../../../db/schema";
+import{wfCompanies,wfEmployees,wfUsers}from"../../../../db/schema";
 import{parseMaterialScope}from"../../../../lib/roles";
 import{clearCookie,createSession,currentActor,destroySession,hashPassword,readBearer,
   readCookie,safeEqual,SESSION_COOKIE,sessionCookie}from"../../../../lib/auth";
@@ -8,8 +8,23 @@ import{clearCookie,createSession,currentActor,destroySession,hashPassword,readBe
 /* Who am I? Used by the client on load to decide whether to show the sign-in screen. */
 export async function GET(req:Request){
   const actor=await currentActor(req);
-  return Response.json({actor});
+  return Response.json({actor:actor?{...actor,companies:await companiesOf(actor.employeeId)}:null});
 }
+
+/* The companies ticked on the person's employee record, by name - empty when none are, which
+   on the payment side means every company. Material Management reads it to decide who works
+   on a company's material requests: Lab of Future's go only to people with it ticked. */
+async function companiesOf(employeeId:string):Promise<string[]>{
+  if(!employeeId)return[];
+  try{
+    const db=await getDb();
+    const[e]=await db.select({ids:wfEmployees.portalCompanyId}).from(wfEmployees)
+      .where(eq(wfEmployees.id,employeeId)).limit(1);
+    const ids=String(e?.ids||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!ids.length)return[];
+    const rows=await db.select({name:wfCompanies.name}).from(wfCompanies).where(inArray(wfCompanies.id,ids));
+    return rows.map(r=>r.name);
+  }catch{return[]}}
 
 /* Sign in. The same message is returned for an unknown address and a wrong password,
    so the response cannot be used to discover which accounts exist. */

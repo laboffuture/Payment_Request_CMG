@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ProjectDto } from '@cm/shared';
+import { LOF_COMPANY, type ProjectDto } from '@cm/shared';
 import { del, get, post, put } from '@mm/lib/api';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Card, PageHeader } from '@mm/components/ui';
@@ -56,6 +56,11 @@ export default function ProjectsPage() {
     { key: 'code', header: 'Code', render: (p) => <span className="font-mono">{p.code}</span> },
     { key: 'name', header: 'Name', render: (p) => p.name },
     { key: 'source', header: 'Source', render: (p) => p.sourceLabel },
+    {
+      key: 'company',
+      header: 'Company',
+      render: (p) => (p.company === LOF_COMPANY ? <b>{LOF_COMPANY}</b> : 'TOP ROCK GLOBAL'),
+    },
     { key: 'mrs', header: 'MRs', align: 'right', render: (p) => p.mrCount ?? 0 },
     {
       key: 'actions',
@@ -131,11 +136,12 @@ export default function ProjectsPage() {
 
 const PROJECT_KEYS = [['admin', 'projects'], ['reference']];
 
-/** Change a project's code or name. */
+/** Change a project's code, name or company. */
 function EditProject({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   const [code, setCode] = useState(project.code);
   const [name, setName] = useState(project.name);
-  const save = useAction(() => put<ProjectDto>(`/admin/projects/${project.id}`, { code, name }), {
+  const [company, setCompany] = useState(project.company ?? '');
+  const save = useAction(() => put<ProjectDto>(`/admin/projects/${project.id}`, { code, name, company }), {
     success: (p) => `${p.code} saved`,
     invalidate: PROJECT_KEYS,
     onDone: onClose,
@@ -166,6 +172,18 @@ function EditProject({ project, onClose }: { project: ProjectDto; onClose: () =>
       <label className="field">
         Project name *
         <input value={name} maxLength={160} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="field">
+        Company
+        <select value={company} onChange={(e) => setCompany(e.target.value)}>
+          <option value="">TOP ROCK GLOBAL</option>
+          <option value={LOF_COMPANY}>{LOF_COMPANY}</option>
+        </select>
+        <span className="text-mut text-xs">
+          {company === LOF_COMPANY
+            ? 'Requests submitted on this project from now on follow the LAB OF FUTURE flow: Site Engineer → Project Manager → QS → Procurement → QS → Management, each step by people with LAB OF FUTURE under Companies on their login. Requests already submitted keep their flow.'
+            : 'The usual flow. Requests already submitted keep their flow.'}
+        </span>
       </label>
       <p className="text-mut text-sm mb-0">
         Material requests, POs and reports show the new code and name straight away.
