@@ -101,9 +101,9 @@ function tilesFor(
         href: '/mrs',
       },
       {
-        label: 'To receive / accept at site',
+        label: 'To receive at site (Material Receive Note)',
         value: counts.receive ?? 0,
-        href: '/receive',
+        href: '/mrn',
       },
     );
   }
@@ -213,8 +213,8 @@ function tilesFor(
   if (role === 'STORE') {
     tiles.push(
       { label: 'POs to receive (store)', value: counts.grn ?? 0, href: '/grn' },
-      { label: 'MR lines to issue', value: counts.issue ?? 0, href: '/issue' },
-      { label: 'Issue notes', value: 0, href: '/issues' },
+      { label: 'MR lines to send to site', value: counts.issue ?? 0, href: '/mtn' },
+      { label: 'Sent back from sites, to receive', value: counts.storeReceive ?? 0, href: '/mrn' },
     );
   }
 

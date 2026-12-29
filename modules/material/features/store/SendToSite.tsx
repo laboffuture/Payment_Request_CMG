@@ -5,19 +5,20 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { MSG, type IssuableMrDto } from '@cm/shared';
 import { downloadFile, get, newIdempotencyKey, post } from '@mm/lib/api';
-import { Btn, Card, EmptyState, PageHeader, Stack } from '@mm/components/ui';
+import { Btn, Card, EmptyState, Stack } from '@mm/components/ui';
 import { useToast } from '@mm/components/Toast';
 import { useAction } from '@mm/lib/hooks';
 import { fmtDate, qty } from '@mm/lib/format';
 import { useRemembered } from '@/lib/remembered';
 
 /**
- * Prototype: VIEWS.issue / A.createIssue — issuable lines grouped by MR.
+ * Material Transfer Note, store to site (was Issue to site; prototype VIEWS.issue) — the
+ * lines the store may send, grouped by MR.
  *
- * Only QS-approved store quantity, plus PO quantity received at the store, can
- * be issued — and never more than stock on hand.
+ * Only QS-approved store quantity, plus PO quantity received at the store, can be sent —
+ * and never more than stock on hand. The site receives it with a Material Receive Note.
  */
-export default function IssuePage() {
+export function SendToSite() {
   const toast = useToast();
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [vehicles, setVehicles] = useState<Record<string, string>>({});
@@ -54,7 +55,7 @@ export default function IssuePage() {
       ),
     {
       invalidate: [['issues'], ['inventory'], ['mrs']],
-      onDone: (result) => toast(`${result.no} created — waiting for site to accept`),
+      onDone: (result) => toast(`${result.no} created — waiting for the site's Material Receive Note`),
     },
   );
 
@@ -84,25 +85,26 @@ export default function IssuePage() {
 
   return (
     <>
-      <PageHeader
-        title="Issue to site"
-        subtitle="Only QS-approved store quantity, plus PO quantity received at the store, can be issued — never more than stock on hand."
-        actions={
-          <>
+      <p className="text-mut text-sm mt-0">
+        Send material from store stock to a site against its MR: only the QS-approved From
+        store quantity, plus PO quantity received at the store, and never more than stock on
+        hand. The site receives it with a Material Receive Note.
+      </p>
+      <div className="flex flex-wrap items-center gap-[10px] mb-3">
             <select
               aria-label="Report"
               value={kind}
               onChange={(e) => setKind(e.target.value as 'issued' | 'to-issue')}
             >
-              <option value="issued">Report: material issued</option>
-              <option value="to-issue">Report: to issue (this list)</option>
+              <option value="issued">Report: material transferred (both ways)</option>
+              <option value="to-issue">Report: to send (this list)</option>
             </select>
             {kind === 'issued' ? (
-              <span className="mm-range" role="group" aria-label="Issued date range">
-                <span>Issued</span>
+              <span className="mm-range" role="group" aria-label="Sent date range">
+                <span>Sent</span>
                 <input
                   type="date"
-                  aria-label="Issued from"
+                  aria-label="Sent from"
                   value={from}
                   max={to || undefined}
                   onChange={(e) => setFrom(e.target.value)}
@@ -110,7 +112,7 @@ export default function IssuePage() {
                 <i>to</i>
                 <input
                   type="date"
-                  aria-label="Issued to"
+                  aria-label="Sent to"
                   value={to}
                   min={from || undefined}
                   onChange={(e) => setTo(e.target.value)}
@@ -118,8 +120,8 @@ export default function IssuePage() {
                 {from || to ? (
                   <button
                     type="button"
-                    aria-label="Clear the issued date range"
-                    title="Clear the issued date range"
+                    aria-label="Clear the sent date range"
+                    title="Clear the sent date range"
                     onClick={() => {
                       setFrom('');
                       setTo('');
@@ -136,14 +138,12 @@ export default function IssuePage() {
             <Btn title="Download the report as an Excel file" onClick={() => download('xlsx')}>
               <Download size={14} aria-hidden /> Excel (.xlsx)
             </Btn>
-          </>
-        }
-      />
+      </div>
 
       {list.isLoading ? <div className="text-mut">Loading…</div> : null}
 
       {!list.isLoading && !rows.length ? (
-        <EmptyState text="Nothing to issue right now." />
+        <EmptyState text="Nothing to send to site right now." />
       ) : null}
 
       <div className="flex flex-col gap-3">
@@ -165,9 +165,9 @@ export default function IssuePage() {
                   <thead>
                     <tr>
                       <th>Item</th>
-                      <th className="text-right">To issue</th>
+                      <th className="text-right">To send</th>
                       <th className="text-right">On hand</th>
-                      <th>Issue now</th>
+                      <th>Send now</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -177,18 +177,18 @@ export default function IssuePage() {
                           <b>{line.itemName}</b>{' '}
                           <span className="text-mut">{line.unit}</span>
                         </td>
-                        <td data-label="To issue" className="desk:text-right">
+                        <td data-label="To send" className="desk:text-right">
                           {qty(line.issuable)}
                         </td>
                         <td data-label="On hand" className="desk:text-right">
                           {qty(line.onHand)}
                         </td>
-                        <td data-label="Issue now">
+                        <td data-label="Send now">
                           <input
                             type="number"
                             min={0}
                             step="any"
-                            aria-label={`Issue quantity for ${line.itemName}`}
+                            aria-label={`Quantity to send for ${line.itemName}`}
                             className="w-24 font-semibold"
                             value={amounts[line.mrLineId] ?? String(line.suggested)}
                             onChange={(e) =>
@@ -215,7 +215,7 @@ export default function IssuePage() {
                   disabled={create.isPending}
                   onClick={() => submit(mr)}
                 >
-                  Create issue note
+                  Create transfer note
                 </Btn>
               </div>
             </Stack>

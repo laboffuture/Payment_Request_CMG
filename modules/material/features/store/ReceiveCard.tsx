@@ -2,61 +2,24 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { MSG, type IssueDetailDto, type IssueDto } from '@cm/shared';
+import { MSG, TRANSFER_DIRECTION_LABELS, type IssueDetailDto } from '@cm/shared';
 import { get, newIdempotencyKey, postWithFiles } from '@mm/lib/api';
-import { Btn, Card, EmptyState, PageHeader, Stack } from '@mm/components/ui';
+import { Btn, Card, Stack, Tag } from '@mm/components/ui';
 import { useToast } from '@mm/components/Toast';
 import { useAction } from '@mm/lib/hooks';
-import { GrnSection } from '@mm/features/store/GrnSection';
 import { ReceiptFiles } from '@mm/features/store/ReceiptFiles';
 import { fmtDateTime, qty } from '@mm/lib/format';
 
 /**
- * Prototype: VIEWS.receive — accept store issues, and receive a PO delivered
- * straight to site.
- *
- * A shortfall on acceptance returns to store stock as a RETURN ledger row, and
- * the MR closes once everything approved has been accepted.
+ * A Material Receive Note: the other side receives a Material Transfer Note, line by line.
+ * Received at site (store to site), a paper or photo is required and a shortfall returns to
+ * store stock; received at the store (site to store), what arrived goes into store stock and
+ * a shortfall stays with the site.
  */
-export default function ReceivePage() {
-  const pending = useQuery({
-    queryKey: ['issues', 'to-accept'],
-    queryFn: () => get<IssueDto[]>('/issues'),
-  });
-
-  const waiting = (pending.data ?? []).filter((i) => i.status === 'ISSUED');
-
-  return (
-    <>
-      <PageHeader
-        title="Receive at site"
-        subtitle="Accept store issues, or receive a PO delivered straight to site by searching its number. Each needs the delivery note or a photo attached."
-      />
-
-      <h2>Store issues to accept ({waiting.length})</h2>
-
-      {pending.isLoading ? <div className="text-mut">Loading…</div> : null}
-      {!pending.isLoading && !waiting.length ? (
-        <EmptyState text="Nothing waiting." />
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        {waiting.map((issue) => (
-          <AcceptCard key={issue.id} issueId={issue.id} />
-        ))}
-      </div>
-
-      <h2>PO delivered to site</h2>
-      <GrnSection location="SITE" />
-    </>
-  );
-}
-
-function AcceptCard({ issueId }: { issueId: string }) {
+export function ReceiveCard({ issueId }: { issueId: string }) {
   const toast = useToast();
   const [accepted, setAccepted] = useState<Record<string, string>>({});
   const [remark, setRemark] = useState('');
-  // The signed issue note or a photo of what arrived - required to accept.
   const [files, setFiles] = useState<File[]>([]);
 
   const issue = useQuery({
@@ -66,7 +29,7 @@ function AcceptCard({ issueId }: { issueId: string }) {
 
   const accept = useAction(
     () =>
-      postWithFiles(
+      postWithFiles<{ receiveNo: string }>(
         `/issues/${issueId}/accept`,
         {
           rv: issue.data?.rv,
@@ -80,32 +43,40 @@ function AcceptCard({ issueId }: { issueId: string }) {
         newIdempotencyKey(),
       ),
     {
-      success: `${issue.data?.no ?? 'Issue'} accepted`,
-      invalidate: [['issues'], ['issue', issueId], ['inventory'], ['mrs']],
+      success: (r) => `${issue.data?.no ?? 'Transfer'} received — ${r.receiveNo}`,
+      invalidate: [['issues'], ['issue', issueId], ['inventory'], ['mrs'], ['site-holdings']],
     },
   );
 
   if (!issue.data) return null;
   const data = issue.data;
+  const toStore = data.direction === 'TO_STORE';
 
   const submit = () => {
     for (const line of data.lines) {
       const value = Number(accepted[line.id] ?? line.qtyIssued) || 0;
       if (value < 0 || value > line.qtyIssued) return toast(MSG.acceptRange);
     }
-    if (!files.length) return toast(MSG.receiptFileRequired);
-    accept.mutate();
+    if (data.receiptFileRequired && !files.length) return toast(MSG.receiptFileRequired);
+    accept.mutate(undefined);
   };
 
   return (
     <Card>
       <Stack>
         <div className="flex justify-between items-center gap-3 flex-wrap">
-          <b className="font-mono">{data.no}</b>
+          <span className="flex items-center gap-2">
+            <b className="font-mono">{data.no}</b>
+            <Tag label={TRANSFER_DIRECTION_LABELS[data.direction]} tone={toStore ? 'pur' : 'ac'} />
+          </span>
           <span className="text-mut text-sm">
-            {data.projectCode} · {data.mrNo} · {fmtDateTime(data.createdAt)}
+            {data.projectCode}
+            {data.mrNo ? ` · ${data.mrNo}` : ''} · sent by {data.createdByName}{' '}
+            {fmtDateTime(data.createdAt)}
+            {data.vehicle ? ` · ${data.vehicle}` : ''}
           </span>
         </div>
+        {data.note ? <div className="text-sm">Note: {data.note}</div> : null}
 
         {data.lines.map((line) => (
           <div
@@ -115,16 +86,16 @@ function AcceptCard({ issueId }: { issueId: string }) {
             <div>
               <b>{line.itemName}</b>
               <div className="text-mut text-sm">
-                Issued {qty(line.qtyIssued)} {line.unit}
+                Sent {qty(line.qtyIssued)} {line.unit}
               </div>
             </div>
             <label className="field">
-              Accepted
+              Received
               <input
                 type="number"
                 min={0}
                 step="any"
-                aria-label={`Accepted quantity for ${line.itemName}`}
+                aria-label={`Received quantity for ${line.itemName}`}
                 className="w-24 font-semibold"
                 value={accepted[line.id] ?? String(line.qtyIssued)}
                 onChange={(e) => setAccepted({ ...accepted, [line.id]: e.target.value })}
@@ -143,13 +114,18 @@ function AcceptCard({ issueId }: { issueId: string }) {
         <ReceiptFiles
           files={files}
           onChange={setFiles}
-          required
-          label="Signed issue note / photo"
+          required={data.receiptFileRequired}
+          label="Signed transfer note / photo"
         />
 
-        <div className="flex justify-end">
+        <div className="flex justify-between items-center gap-3 flex-wrap">
+          <span className="text-mut text-xs">
+            {toStore
+              ? 'What you receive goes into store stock; anything short stays with the site.'
+              : 'Anything short goes back to store stock.'}
+          </span>
           <Btn variant="dark" disabled={accept.isPending} onClick={submit}>
-            Accept
+            Receive (Material Receive Note)
           </Btn>
         </div>
       </Stack>

@@ -156,6 +156,18 @@ export const SOURCE_LABELS: Record<MasterSource, string> = {
 export const DELIVER_TO = ['STORE', 'SITE'] as const;
 export type DeliverTo = (typeof DELIVER_TO)[number];
 
+/**
+ * Which way a Material Transfer Note moves material: from the main store to a site (against
+ * the site's MR), or from a site back to the store (extra material the site does not need).
+ * The other side receives it with a Material Receive Note.
+ */
+export const TRANSFER_DIRECTIONS = ['TO_SITE', 'TO_STORE'] as const;
+export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
+export const TRANSFER_DIRECTION_LABELS: Record<TransferDirection, string> = {
+  TO_SITE: 'Store → Site',
+  TO_STORE: 'Site → Store',
+};
+
 export const LEDGER_DOC_TYPES = [
   'OPENING',
   'GRN',
@@ -164,6 +176,8 @@ export const LEDGER_DOC_TYPES = [
   'RETURN',
   /** taken out of the Store Stock register to be issued (it then leaves on the ISSUE row) */
   'STORE_STOCK',
+  /** material a site sent back, received into the main store */
+  'SITE_RETURN',
 ] as const;
 export type LedgerDocType = (typeof LEDGER_DOC_TYPES)[number];
 

@@ -2,16 +2,17 @@
 
 import { useParams } from '@mm/lib/nav';
 import { useQuery } from '@tanstack/react-query';
-import { IS_ST, chipFor, type IssueDetailDto } from '@cm/shared';
+import { IS_ST, TRANSFER_DIRECTION_LABELS, chipFor, type IssueDetailDto } from '@cm/shared';
 import { get } from '@mm/lib/api';
-import { DataTable, type Column } from '@mm/components/DataTable';
-import { Chip, PageHeader } from '@mm/components/ui';
+import { DataTable } from '@mm/components/DataTable';
+import { Chip, PageHeader, Tag } from '@mm/components/ui';
 import { fmtDateTime, qty } from '@mm/lib/format';
 import { AttachmentButton } from '@mm/features/mr/MrAttachments';
 
 /**
- * Prototype: A.showIssue — the modal, given its own route so the `iss:<id>`
- * deep link in an email works for site users too (plan decision (d)(8)).
+ * One Material Transfer Note and its Material Receive Note (prototype A.showIssue), on its own
+ * route so the `iss:<id>` deep link in an email works for site users too (plan decision
+ * (d)(8)). The store's older issue notes (MIN-...) open here as store-to-site transfers.
  */
 export default function IssueDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,36 +27,47 @@ export default function IssueDetailPage() {
 
   const data = issue.data;
 
-  const columns: Column<IssueDetailDto['lines'][number]> = [] as never;
-  void columns;
+  const toStore = data.direction === 'TO_STORE';
 
   return (
     <>
       <PageHeader
         title={
           <span className="flex items-center gap-3 flex-wrap">
+            <span>Material Transfer Note</span>
             <span className="font-mono">{data.no}</span>
+            <Tag label={TRANSFER_DIRECTION_LABELS[data.direction]} tone={toStore ? 'pur' : 'ac'} />
             <Chip spec={chipFor(IS_ST, data.status)} />
           </span>
         }
         subtitle={
           <>
-            {data.projectCode} · {data.mrNo} · issued by {data.createdByName}{' '}
+            {data.projectCode}
+            {data.mrNo ? ` · ${data.mrNo}` : ''} · sent by {data.createdByName}{' '}
             {fmtDateTime(data.createdAt)}
             {data.vehicle ? ` · ${data.vehicle}` : ''}
+            {data.note ? <div>Note: {data.note}</div> : null}
             {data.acceptedByName ? (
               <div>
-                Accepted by {data.acceptedByName} {fmtDateTime(data.acceptedAt)}
+                {data.receiveNo ? (
+                  <>
+                    Material Receive Note <span className="font-mono">{data.receiveNo}</span> ·{' '}
+                  </>
+                ) : null}
+                Received {toStore ? 'at the store' : 'at site'} by {data.acceptedByName}{' '}
+                {fmtDateTime(data.acceptedAt)}
                 {data.remark ? ` · ${data.remark}` : ''}
               </div>
-            ) : null}
+            ) : (
+              <div>In transit - the {toStore ? 'store' : 'site'} receives it on Material Receive Note.</div>
+            )}
             {data.acceptFileCount ? (
               <div className="mt-1">
                 <AttachmentButton
                   mrId={data.id}
                   count={data.acceptFileCount}
                   linksPath={`/issues/${data.id}/files`}
-                  title="Open what the site attached when accepting"
+                  title="Open what was attached on receipt"
                 />
               </div>
             ) : null}
@@ -68,13 +80,13 @@ export default function IssueDetailPage() {
           { key: 'item', header: 'Item', render: (l) => <b>{l.itemName}</b> },
           {
             key: 'issued',
-            header: 'Issued',
+            header: 'Sent',
             align: 'right',
             render: (l) => `${qty(l.qtyIssued)} ${l.unit}`,
           },
           {
             key: 'accepted',
-            header: 'Accepted',
+            header: 'Received',
             align: 'right',
             render: (l) => (data.status === 'ACCEPTED' ? qty(l.qtyAccepted) : '—'),
           },

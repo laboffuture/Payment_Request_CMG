@@ -603,7 +603,7 @@ describe('receiving, issuing and closing', () => {
     });
 
     expect(res.status).toBe(201);
-    expect(res.body.no).toMatch(/^MIN-\d{2}-\d{4}$/);
+    expect(res.body.no).toMatch(/^MTN-\d{2}-\d{4}$/);
 
     const issued = await StockLedger.find({ docType: 'ISSUE', docNo: res.body.no }).lean();
     expect(issued[0]?.qtyOut).toBe(40);

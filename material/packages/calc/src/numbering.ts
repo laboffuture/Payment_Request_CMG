@@ -37,7 +37,12 @@ export const mrNoFor = (no: string, requestType?: string): string => {
 export const rfqCounterKey = (d?: Date): string => `RFQ-${yy(d)}`;
 export const poCounterKey = (d?: Date): string => `PO-${yy(d)}`;
 export const grnCounterKey = (d?: Date): string => `GRN-${yy(d)}`;
+/** Before Material Transfer Notes the store's issue notes were MIN-; those keep their numbers. */
 export const issueCounterKey = (d?: Date): string => `MIN-${yy(d)}`;
+/** Material Transfer Note: store to site, or site back to store. */
+export const transferCounterKey = (d?: Date): string => `MTN-${yy(d)}`;
+/** Material Receive Note: the other side's receipt of a transfer. */
+export const receiveCounterKey = (d?: Date): string => `MRN-${yy(d)}`;
 
 /** Item codes are a single global sequence, not per year. */
 export const ITEM_COUNTER_KEY = 'ITM';

@@ -5,6 +5,8 @@ import {
   formatNo,
   grnCounterKey,
   issueCounterKey,
+  receiveCounterKey,
+  transferCounterKey,
   mrCounterKey,
   mrNoFor,
   poCounterKey,
@@ -62,6 +64,18 @@ export async function nextIssueNo(
   now?: Date,
 ): Promise<string> {
   const key = issueCounterKey(now);
+  return formatNo(key, await nextValue(key, session));
+}
+
+/** `MTN-26-0001` — a Material Transfer Note, either way. */
+export async function nextTransferNo(session: ClientSession, now?: Date): Promise<string> {
+  const key = transferCounterKey(now);
+  return formatNo(key, await nextValue(key, session));
+}
+
+/** `MRN-26-0001` — a Material Receive Note. */
+export async function nextReceiveNo(session: ClientSession, now?: Date): Promise<string> {
+  const key = receiveCounterKey(now);
   return formatNo(key, await nextValue(key, session));
 }
 

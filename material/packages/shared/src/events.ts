@@ -32,6 +32,8 @@ export const EVENT_CODES = [
   'GRN_POSTED',
   'ISSUE_CREATED',
   'ISSUE_ACCEPTED',
+  'RETURN_SENT',
+  'RETURN_RECEIVED',
 ] as const;
 export type EventCode = (typeof EVENT_CODES)[number];
 
@@ -111,8 +113,10 @@ export const EVENTS: Record<EventCode, EventSpec> = {
   ),
   VENDOR_DOC: ev('Vendor uploaded invoice / DO', 'Procurement'),
   GRN_POSTED: ev('Goods received (GRN)', 'Procurement · Requesters'),
-  ISSUE_CREATED: ev('Material issued to site', 'Requester'),
-  ISSUE_ACCEPTED: ev('Site accepted issue', 'Store'),
+  ISSUE_CREATED: ev('Material Transfer Note: store to site', 'Requester'),
+  ISSUE_ACCEPTED: ev('Material Receive Note: received at site', 'Store'),
+  RETURN_SENT: ev('Material Transfer Note: site back to store', 'Store'),
+  RETURN_RECEIVED: ev('Material Receive Note: received at store', 'Site engineer who sent it'),
 };
 
 /** Prototype: the '[Chandramari] ' subject prefix in notify(). */

@@ -152,7 +152,7 @@ async function buildReport(
       Po.countDocuments({
         status: { $in: ['PENDING_APPROVAL', 'QS_VALIDATION', 'IT_VALIDATION', 'MGMT_APPROVAL'] },
       }),
-      Issue.countDocuments({ status: 'ISSUED' }),
+      Issue.countDocuments({ status: 'ISSUED', direction: { $ne: 'TO_STORE' } }),
       VendorDoc.countDocuments({ status: 'SUBMITTED' }),
     ]);
 
@@ -160,7 +160,7 @@ async function buildReport(
       { label: 'Awaiting QS', value: awaitingQs },
       { label: 'Lines in pool', value: poolRows(world).length },
       { label: 'POs in approval', value: poApprovals },
-      { label: 'Issues awaiting site', value: awaitingSite },
+      { label: 'Transfers awaiting site', value: awaitingSite },
       { label: 'Overdue lines', value: lines.filter((l) => l.overdue).length },
       { label: 'Invoices to check', value: invoices },
     ];

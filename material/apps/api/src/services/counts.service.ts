@@ -91,10 +91,16 @@ export async function countsFor(actor: Actor): Promise<Counts> {
     });
   }
 
+  // Site returns waiting for the store's Material Receive Note.
+  if (role === 'STORE' || role === 'ADMIN') {
+    counts.storeReceive = await Issue.countDocuments({ direction: 'TO_STORE', status: 'ISSUED' });
+  }
+
   // The admin follows site receipts too, across every project.
   if (role === 'SITE' || role === 'ADMIN') {
     const scope = projectScopeOf(actor);
-    const issueFilter: Record<string, unknown> = { status: 'ISSUED' };
+    // what the store sent, waiting for the site's Material Receive Note
+    const issueFilter: Record<string, unknown> = { status: 'ISSUED', direction: { $ne: 'TO_STORE' } };
     if (scope) issueFilter.projectId = { $in: scope };
 
     const [pendingIssues, sitePos] = await Promise.all([

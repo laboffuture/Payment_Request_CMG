@@ -131,8 +131,9 @@ export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 
 /** Prototype: IS_ST */
 export const IS_ST: Record<IssueStatus, ChipSpec> = {
-  ISSUED: { label: 'Awaiting site', tone: 'amb' },
-  ACCEPTED: { label: 'Accepted', tone: 'grn' },
+  // a Material Transfer Note on its way, waiting for the other side's Material Receive Note
+  ISSUED: { label: 'In transit', tone: 'amb' },
+  ACCEPTED: { label: 'Received', tone: 'grn' },
 };
 
 export const VENDOR_DOC_STATUSES = [

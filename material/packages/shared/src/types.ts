@@ -14,6 +14,7 @@ import type {
   PoPaymentMode,
   Role,
   TaxMode,
+  TransferDirection,
   Unit,
   VendorDocType,
 } from './enums.js';
@@ -463,8 +464,17 @@ export interface RfqVendorDto {
   late: boolean;
 }
 
+/**
+ * A Material Transfer Note (store to site against an MR, or site back to store) and its
+ * Material Receive Note once the other side has received it. Notes from before transfers
+ * were introduced are the store's issue notes (MIN-...), all store to site.
+ */
 export interface IssueDto extends Doc {
   no: string;
+  direction: TransferDirection;
+  /** the Material Receive Note number, once received ('' before; empty on older notes) */
+  receiveNo: string;
+  /** the MR a store-to-site transfer was sent against; '' for a site return */
   mrId: string;
   mrNo: string;
   projectId: string;
@@ -474,7 +484,10 @@ export interface IssueDto extends Doc {
   createdByName: string;
   acceptedByName: string | null;
   acceptedAt: string | null;
+  /** the receiver's remark */
   remark: string;
+  /** the sender's note (a site return) */
+  note: string;
   lineCount: number;
   /** what the site attached when accepting the issue */
   acceptFileCount: number;
@@ -952,6 +965,7 @@ export interface IssuableMrDto {
 
 export interface IssueLineDto {
   id: string;
+  /** '' on a site return, which is not against an MR */
   mrLineId: string;
   itemName: string;
   unit: string;
@@ -961,7 +975,24 @@ export interface IssueLineDto {
 
 export interface IssueDetailDto extends IssueDto {
   lines: IssueLineDto[];
+  /** may this person receive it (the Material Receive Note) */
   canAccept: boolean;
+  /** a paper or photo must go with the receipt (a receipt at site) */
+  receiptFileRequired: boolean;
+}
+
+/** What a project has at site and may send back to the store, item by item. */
+export interface SiteHoldingDto {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  /** received at site: store transfers and POs delivered to site */
+  received: number;
+  /** sent back to the store (on the way, or received there) */
+  sentBack: number;
+  /** what may still be sent back */
+  held: number;
 }
 
 /** Everything the printable documents need, resolved server-side. */

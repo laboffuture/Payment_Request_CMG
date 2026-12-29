@@ -3,9 +3,11 @@ import {
   DELIVER_TO,
   ISSUE_STATUSES,
   LEDGER_DOC_TYPES,
+  TRANSFER_DIRECTIONS,
   type DeliverTo,
   type IssueStatus,
   type LedgerDocType,
+  type TransferDirection,
 } from '@cm/shared';
 import {
   defineModel,
@@ -75,19 +77,32 @@ const grnLineSchema = new Schema<IGrnLine>(
 export const GrnLine = defineModel<IGrnLine>('GrnLine', grnLineSchema);
 
 // ---------------------------------------------------------------------------
-// Issue notes
+// Material Transfer Notes (were issue notes) and their Material Receive Notes
 // ---------------------------------------------------------------------------
 
+/**
+ * A Material Transfer Note: the store sending material to a site against its MR (TO_SITE,
+ * what the store's issue notes were - those keep their MIN- numbers), or a site sending extra
+ * material back to the store (TO_STORE, no MR). `status` ACCEPTED is the other side's
+ * Material Receive Note, numbered `receiveNo`.
+ */
 export interface IIssue extends Timestamped {
   no: string;
-  mrId: Types.ObjectId;
+  direction: TransferDirection;
+  /** the Material Receive Note number; '' until received (and on notes received before MRNs) */
+  receiveNo: string;
+  /** null on a site return */
+  mrId: Types.ObjectId | null;
   projectId: Types.ObjectId;
   status: IssueStatus;
   vehicle: string;
   createdBy: Types.ObjectId;
   acceptedBy: Types.ObjectId | null;
   acceptedAt: Date | null;
+  /** the receiver's remark (short / damaged) */
   remark: string;
+  /** the sender's note on a site return (why it goes back) */
+  note: string;
   /** What the site attached when accepting the issue: the signed note, a photo. */
   acceptFiles: StoredFileDoc[];
 }
@@ -95,7 +110,9 @@ export interface IIssue extends Timestamped {
 const issueSchema = new Schema<IIssue>(
   {
     no: { type: String, required: true, trim: true },
-    mrId: refTo('Mr'),
+    direction: { type: String, enum: TRANSFER_DIRECTIONS, default: 'TO_SITE', index: true },
+    receiveNo: { type: String, default: '' },
+    mrId: optionalRefTo('Mr'),
     projectId: refTo('Project'),
     status: {
       type: String,
@@ -109,6 +126,7 @@ const issueSchema = new Schema<IIssue>(
     acceptedBy: optionalRefTo('User'),
     acceptedAt: { type: Date, default: null },
     remark: { type: String, default: '' },
+    note: { type: String, default: '' },
     acceptFiles: { type: [fileSchema], default: [] },
   },
   baseOptions(),
@@ -122,7 +140,8 @@ export const Issue = defineModel<IIssue>('Issue', issueSchema);
 
 export interface IIssueLine extends Timestamped {
   issueId: Types.ObjectId;
-  mrLineId: Types.ObjectId;
+  /** null on a site return */
+  mrLineId: Types.ObjectId | null;
   itemId: Types.ObjectId;
   qtyIssued: number;
   qtyAccepted: number;
@@ -131,7 +150,7 @@ export interface IIssueLine extends Timestamped {
 const issueLineSchema = new Schema<IIssueLine>(
   {
     issueId: refTo('Issue'),
-    mrLineId: refTo('MrLine'),
+    mrLineId: optionalRefTo('MrLine'),
     itemId: refTo('Item'),
     qtyIssued: qtyField(),
     qtyAccepted: qtyField(false),

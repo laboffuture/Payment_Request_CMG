@@ -147,6 +147,9 @@ export const MSG = {
   issueNoStock: (item: string) => `${item}: not enough stock on hand`,
   issueQtyRequired: 'Enter a quantity to issue',
   acceptRange: 'Accepted qty must be between 0 and issued qty',
+  returnOverHeld: (item: string, held: string) =>
+    `${item}: the site has only ${held} to send back`,
+  returnQtyRequired: 'Enter a quantity to send back',
 
   // --- admin ----------------------------------------------------------
   userNameLoginRequired: 'Name and login ID are required',

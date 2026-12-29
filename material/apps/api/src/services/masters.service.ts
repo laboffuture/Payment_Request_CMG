@@ -224,7 +224,7 @@ export async function deleteProject(id: string): Promise<{ ok: true }> {
   const uses = [
     mrs && `${mrs} material request${mrs === 1 ? '' : 's'}`,
     pos && `${pos} purchase order line${pos === 1 ? '' : 's'}`,
-    issues && `${issues} store issue${issues === 1 ? '' : 's'}`,
+    issues && `${issues} material transfer note${issues === 1 ? '' : 's'}`,
     moves && `${moves} stock movement${moves === 1 ? '' : 's'}`,
     rfqs && `${rfqs} enquiry line${rfqs === 1 ? '' : 's'}`,
     users && `${users} login${users === 1 ? '' : 's'} kept to it in User roles`,

@@ -27,6 +27,8 @@ export const COUNT_KEYS = [
   'issue',
   'grn',
   'receive',
+  /** site returns waiting for the store's Material Receive Note */
+  'storeReceive',
   'vendorRfqs',
   'pettyCash',
 ] as const;
@@ -41,7 +43,9 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/mrs/new', label: 'New request' },
     // Read-only: where a request went once QS approved it.
     { href: '/pos', label: 'Purchase orders' },
-    { href: '/receive', label: 'Receive at site', count: 'receive' },
+    // Send extra material back to the store; receive what the store sends and POs delivered to site.
+    { href: '/mtn', label: 'Material Transfer Note' },
+    { href: '/mrn', label: 'Material Receive Note', count: 'receive' },
     { href: '/petty-cash', label: 'Petty cash GRN', count: 'pettyCash' },
     { href: '/reports', label: 'Reports' },
     { href: '/notifications', label: 'Notifications', count: 'notifications' },
@@ -107,8 +111,9 @@ export const NAV: Record<Role, readonly NavItem[]> = {
   STORE: [
     { href: '/', label: 'Home' },
     { href: '/grn', label: 'GRN — receive PO', count: 'grn' },
-    { href: '/issue', label: 'Issue to site', count: 'issue' },
-    { href: '/issues', label: 'Issue notes' },
+    // Send material to site against MRs; receive what sites send back.
+    { href: '/mtn', label: 'Material Transfer Note', count: 'issue' },
+    { href: '/mrn', label: 'Material Receive Note', count: 'storeReceive' },
     { href: '/inventory', label: 'Inventory' },
     // the store's own register, kept by hand - separate from Inventory
     { href: '/store-stock', label: 'Store Stock' },
@@ -130,8 +135,9 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/mrs/new', label: 'New request' },
     // Procurement's consolidation, to check only: no enquiry, query, rejection or PO from here.
     { href: '/pool', label: 'Consolidate MRs' },
-    // What has arrived at site: store issues to accept and POs delivered straight to site.
-    { href: '/receive', label: 'Receive at site', count: 'receive' },
+    // Transfers between the store and sites, both ways, and their receipt.
+    { href: '/mtn', label: 'Material Transfer Note' },
+    { href: '/mrn', label: 'Material Receive Note', count: 'receive' },
     // POs delivered to the main store, received the same way the storekeeper does.
     { href: '/grn', label: 'GRN — receive PO', count: 'grn' },
     // Read-only: an admin watches the process, never approves within it.
@@ -187,7 +193,7 @@ export const DEEP_LINK_ROUTES: Record<string, (id: string) => string> = {
   po: (id) => `/pos/${id}`,
   rfq: (id) => `/rfqs/${id}`,
   vrfq: (id) => `/vendor/rfqs/${id}`,
-  iss: (id) => `/issues/${id}`,
+  iss: (id) => `/mtn/${id}`,
   doc: (id) => `/docs?open=${id}`,
   // lines procurement sent back to QS are answered on the QS queue
   qs: () => '/qs',

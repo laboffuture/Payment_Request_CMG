@@ -7,6 +7,7 @@ import {
   REPORT_TAB_VALUES,
   acceptIssueInput,
   createIssueInput,
+  createReturnInput,
   isReportTab,
   openPosQuery,
   postGrnInput,
@@ -32,6 +33,8 @@ import {
   issueFileLinks,
   listGrns,
   listIssues,
+  createReturn,
+  siteHoldings,
   openPos,
   postGrn,
   toIssueReportRows,
@@ -199,7 +202,33 @@ storeRouter.get(
   '/issues',
   requireAuth,
   authorize('STORE', 'SITE', 'PROC', 'MGMT', 'VIEW', 'OPS', 'IT', 'ADMIN'),
-  wrap(async (req, res) => res.json(await listIssues(actorOf(req)))),
+  wrap(async (req, res) => {
+    const text = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : '');
+    res.json(await listIssues(actorOf(req), { direction: text('direction'), status: text('status') }));
+  }),
+);
+
+/** What a project has at site and may send back to the store. Before '/issues/:id'. */
+storeRouter.get(
+  '/issues/site-holdings',
+  requireAuth,
+  authorize('SITE', 'STORE', 'ADMIN'),
+  wrap(async (req, res) => {
+    const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : '';
+    res.json(await siteHoldings(actorOf(req), projectId));
+  }),
+);
+
+/** A Material Transfer Note from a site back to the store. */
+storeRouter.post(
+  '/issues/returns',
+  requireAuth,
+  authorize('SITE', 'ADMIN'),
+  idempotency,
+  validateBody(createReturnInput),
+  wrap(async (req, res) => {
+    res.status(201).json(await createReturn(actorOf(req), req.body));
+  }),
 );
 
 storeRouter.get(
@@ -225,14 +254,15 @@ storeRouter.post(
 storeRouter.post(
   '/issues/:id/accept',
   requireAuth,
-  authorize('SITE', 'ADMIN'),
+  // the site receives what the store sent; the store what a site sent back
+  authorize('SITE', 'STORE', 'ADMIN'),
   receiptUpload,
   unwrapPayload,
   idempotency,
   validateBody(acceptIssueInput),
   wrap(async (req, res) => {
-    await acceptIssue(actorOf(req), req.params.id!, req.body, filesOf(req));
-    res.json({ ok: true });
+    const { receiveNo } = await acceptIssue(actorOf(req), req.params.id!, req.body, filesOf(req));
+    res.json({ ok: true, receiveNo });
   }),
 );
 

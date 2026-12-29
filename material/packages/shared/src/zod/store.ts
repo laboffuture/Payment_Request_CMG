@@ -50,3 +50,12 @@ export const acceptIssueInput = z.object({
   rv: z.number().int().min(0).optional(),
 });
 export type AcceptIssueInput = z.infer<typeof acceptIssueInput>;
+
+/** A site sends extra material back to the store: only what the project has at site. */
+export const createReturnInput = z.object({
+  projectId: objectId,
+  vehicle: z.string().trim().max(120).optional().default(''),
+  remark: z.string().trim().max(500).optional().default(''),
+  lines: z.array(z.object({ itemId: objectId, qty })).min(1),
+});
+export type CreateReturnInput = z.infer<typeof createReturnInput>;

@@ -164,10 +164,10 @@ export default function MrDetailPage() {
 
       {approved && data.linkedIssues.length ? (
         <>
-          <h2>Issues to site</h2>
+          <h2>Material Transfer Notes</h2>
           <div className="flex flex-wrap gap-[10px]">
             {data.linkedIssues.map((issue) => (
-              <Btn key={issue.id} small onClick={() => router.push(`/issues/${issue.id}`)}>
+              <Btn key={issue.id} small onClick={() => router.push(`/mtn/${issue.id}`)}>
                 <span className="font-mono">{issue.no}</span>
                 <Chip spec={chipFor(IS_ST, issue.status)} />
               </Btn>

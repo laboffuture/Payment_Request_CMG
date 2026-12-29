@@ -1,10 +1,11 @@
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import { allocReceived, issueRows, lineCalc, lineUnit, num, stock } from '@cm/calc';
 import {
   MSG,
   type AcceptIssueInput,
   type BoqFileDto,
   type CreateIssueInput,
+  type CreateReturnInput,
   type GrnDto,
   type GrnOpenPoDto,
   type IssuableMrDto,
@@ -13,10 +14,12 @@ import {
   type OpenPoRowDto,
   type OpenPosQuery,
   type PostGrnInput,
+  type SiteHoldingDto,
+  type TransferDirection,
 } from '@cm/shared';
 import { inTransaction } from '../db.js';
 import { AUDIT, writeAudit } from '../lib/audit.js';
-import { nextGrnNo, nextIssueNo } from '../lib/counters.js';
+import { nextGrnNo, nextReceiveNo, nextTransferNo } from '../lib/counters.js';
 import { badRequest, conflict, forbidden, notFound, stale } from '../lib/errors.js';
 import { emit } from '../lib/notify.js';
 import { bumpSyncStamp } from '../lib/sync.js';
@@ -26,6 +29,7 @@ import { deleteFile, signedUrlFor, uploadBoq } from '../lib/files.js';
 import { enqueueEmails } from '../jobs/queues.js';
 import { sitePoIdsOf } from '../lib/siteScope.js';
 import { Mr, MrLine } from '../models/mr.js';
+import { Project } from '../models/masters.js';
 import { Po, PoAlloc, PoLine, VendorDoc } from '../models/po.js';
 import { Grn, GrnLine, Issue, IssueLine, StockLedger, StoreStock } from '../models/stock.js';
 import { canSeeProject, projectScopeOf, type Actor } from '../middleware/auth.js';
@@ -509,7 +513,7 @@ export async function listGrns(limit = 15): Promise<GrnDto[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Issue to site — prototype VIEWS.issue / A.createIssue
+// Material Transfer Note, store to site (was Issue to site) — prototype VIEWS.issue
 // ---------------------------------------------------------------------------
 
 export async function issuableMrs(): Promise<IssuableMrDto[]> {
@@ -598,7 +602,9 @@ export async function createIssue(
     const [issue] = await Issue.create(
       [
         {
-          no: await nextIssueNo(session),
+          // A Material Transfer Note, store to site.
+          no: await nextTransferNo(session),
+          direction: 'TO_SITE',
           mrId: mr._id,
           projectId: mr.projectId,
           status: 'ISSUED',
@@ -693,7 +699,7 @@ export async function createIssue(
       .join('\n');
 
     const outbox = await emit(session, 'ISSUE_CREATED', {
-      title: `${issue!.no}: material issued for ${mr.no} — please accept at site`,
+      title: `${issue!.no}: material sent from the store for ${mr.no} — receive it at site (Material Receive Note)`,
       body,
       link: `iss:${String(issue!._id)}`,
       to: [{ userId: mr.createdBy }],
@@ -709,41 +715,29 @@ export async function createIssue(
 }
 
 // ---------------------------------------------------------------------------
-// Issue notes and site acceptance
+// Material Transfer Notes (both ways) and their Material Receive Notes
 // ---------------------------------------------------------------------------
 
-export async function listIssues(actor: Actor): Promise<IssueDto[]> {
-  const filter: Record<string, unknown> = {};
+/** Notes from before transfers went both ways carry no direction: they are store to site. */
+const directionOf = (issue: { direction?: string | null }): TransferDirection =>
+  issue.direction === 'TO_STORE' ? 'TO_STORE' : 'TO_SITE';
 
-  // Plan decision (d)(7): site users see only their own projects' notes.
-  const scope = projectScopeOf(actor);
-  if (actor.role === 'SITE') {
-    filter.status = 'ISSUED';
-    if (scope) filter.projectId = { $in: scope.map(oid) };
-  }
-
-  const [issues, lookups] = await Promise.all([
-    Issue.find(filter).sort({ createdAt: -1 }).lean(),
-    buildLookups(),
-  ]);
-
-  const mrs = await Mr.find({ _id: { $in: issues.map((i) => i.mrId) } })
-    .select('no')
-    .lean();
-  const counts = await IssueLine.aggregate<{ _id: unknown; n: number }>([
-    { $match: { issueId: { $in: issues.map((i) => i._id) } } },
-    { $group: { _id: '$issueId', n: { $sum: 1 } } },
-  ]);
-  const countMap = new Map(counts.map((c) => [String(c._id), c.n]));
-
-  return issues.map((issue) => ({
+function toIssueDto(
+  issue: Record<string, any>,
+  mrNo: string,
+  lineCount: number,
+  lookups: Awaited<ReturnType<typeof buildLookups>>,
+): IssueDto {
+  return {
     id: String(issue._id),
     rv: issue.rv ?? 0,
     createdAt: issue.createdAt.toISOString(),
     updatedAt: issue.updatedAt.toISOString(),
     no: issue.no,
-    mrId: String(issue.mrId),
-    mrNo: mrs.find((m) => String(m._id) === String(issue.mrId))?.no ?? '',
+    direction: directionOf(issue),
+    receiveNo: issue.receiveNo ?? '',
+    mrId: issue.mrId ? String(issue.mrId) : '',
+    mrNo,
     projectId: String(issue.projectId),
     projectCode: lookups.projectCode(issue.projectId),
     status: issue.status,
@@ -752,17 +746,57 @@ export async function listIssues(actor: Actor): Promise<IssueDto[]> {
     acceptedByName: issue.acceptedBy ? lookups.userName(issue.acceptedBy) : null,
     acceptedAt: issue.acceptedAt ? issue.acceptedAt.toISOString() : null,
     remark: issue.remark ?? '',
-    lineCount: countMap.get(String(issue._id)) ?? 0,
+    note: issue.note ?? '',
+    lineCount,
     acceptFileCount: (issue.acceptFiles ?? []).length,
-  }));
+  };
+}
+
+/**
+ * Transfer notes, newest first: `direction` TO_SITE or TO_STORE, `status` ISSUED (in transit)
+ * or ACCEPTED (received). Plan decision (d)(7): a project-scoped user sees only their projects'.
+ */
+export async function listIssues(
+  actor: Actor,
+  query: { direction?: string; status?: string } = {},
+): Promise<IssueDto[]> {
+  const filter: Record<string, unknown> = {};
+  const scope = projectScopeOf(actor);
+  if (scope) filter.projectId = { $in: scope.map(oid) };
+  if (query.direction === 'TO_STORE') filter.direction = 'TO_STORE';
+  if (query.direction === 'TO_SITE') filter.direction = { $ne: 'TO_STORE' };
+  if (query.status === 'ISSUED' || query.status === 'ACCEPTED') filter.status = query.status;
+
+  const [issues, lookups] = await Promise.all([
+    Issue.find(filter).sort({ createdAt: -1 }).lean(),
+    buildLookups(),
+  ]);
+
+  const mrs = await Mr.find({ _id: { $in: issues.map((i) => i.mrId).filter(Boolean) } })
+    .select('no')
+    .lean();
+  const counts = await IssueLine.aggregate<{ _id: unknown; n: number }>([
+    { $match: { issueId: { $in: issues.map((i) => i._id) } } },
+    { $group: { _id: '$issueId', n: { $sum: 1 } } },
+  ]);
+  const countMap = new Map(counts.map((c) => [String(c._id), c.n]));
+
+  return issues.map((issue) =>
+    toIssueDto(
+      issue,
+      mrs.find((m) => String(m._id) === String(issue.mrId))?.no ?? '',
+      countMap.get(String(issue._id)) ?? 0,
+      lookups,
+    ),
+  );
 }
 
 /** A day as India sees it, YYYY-MM-DD. */
 const istDay = (d: Date): string => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 
 /**
- * The Material issued report: one row per line of every issue note, newest note first,
- * issued between `from` and `to` (India days, either may be empty).
+ * The material transferred report: one row per line of every Material Transfer Note, both
+ * ways, newest first, sent between `from` and `to` (India days, either may be empty).
  */
 export async function issuedReportRows(from: string, to: string): Promise<Record<string, unknown>[]> {
   const [issues, lookups] = await Promise.all([
@@ -776,9 +810,9 @@ export async function issuedReportRows(from: string, to: string): Promise<Record
   const ids = shown.map((i) => i._id);
   const [lines, mrs] = await Promise.all([
     IssueLine.find({ issueId: { $in: ids } }).sort({ _id: 1 }).lean(),
-    Mr.find({ _id: { $in: shown.map((i) => i.mrId) } }).select('no').lean(),
+    Mr.find({ _id: { $in: shown.map((i) => i.mrId).filter(Boolean) } }).select('no').lean(),
   ]);
-  const mrLines = await MrLine.find({ _id: { $in: lines.map((l) => l.mrLineId) } })
+  const mrLines = await MrLine.find({ _id: { $in: lines.map((l) => l.mrLineId).filter(Boolean) } })
     .select('itemId newItemName newUnit unit description measurement')
     .lean();
   const mrNo = new Map(mrs.map((m) => [String(m._id), m.no]));
@@ -793,13 +827,15 @@ export async function issuedReportRows(from: string, to: string): Promise<Record
   const rows: Record<string, unknown>[] = [];
   for (const issue of shown) {
     for (const line of linesOf.get(String(issue._id)) ?? []) {
-      const mrLine = mrLineOf.get(String(line.mrLineId));
+      const mrLine = line.mrLineId ? mrLineOf.get(String(line.mrLineId)) : undefined;
       const itemId = line.itemId ?? mrLine?.itemId;
       const item = itemId ? lookups.item(itemId) : null;
       const accepted = issue.status === 'ACCEPTED';
+      const toStore = directionOf(issue) === 'TO_STORE';
       rows.push({
-        'MIN no.': issue.no,
-        'Issued on': istDay(issue.createdAt),
+        'MTN no.': issue.no,
+        Direction: toStore ? 'Site → Store' : 'Store → Site',
+        'Sent on': istDay(issue.createdAt),
         'MR no.': mrNo.get(String(issue.mrId)) ?? '',
         'Project code': lookups.projectCode(issue.projectId),
         Project: lookups.projectTitle(issue.projectId),
@@ -808,14 +844,17 @@ export async function issuedReportRows(from: string, to: string): Promise<Record
         Category: item?.category ?? '',
         Description: [mrLine?.description, mrLine?.measurement].filter(Boolean).join(' - '),
         Unit: mrLine ? lineUnit(mrLine, item) : (item?.unit ?? ''),
-        'Qty issued': num(line.qtyIssued),
-        'Qty accepted': accepted ? num(line.qtyAccepted) : '',
-        Status: accepted ? 'Accepted at site' : 'Waiting for site',
+        'Qty sent': num(line.qtyIssued),
+        'Qty received': accepted ? num(line.qtyAccepted) : '',
+        Status: accepted
+          ? toStore ? 'Received at store' : 'Received at site'
+          : toStore ? 'Waiting for store' : 'Waiting for site',
+        'MRN no.': issue.receiveNo ?? '',
         Vehicle: issue.vehicle ?? '',
-        'Issued by': issue.createdBy ? lookups.userName(issue.createdBy) : '',
-        'Accepted by': issue.acceptedBy ? lookups.userName(issue.acceptedBy) : '',
-        'Accepted on': issue.acceptedAt ? istDay(issue.acceptedAt) : '',
-        Remark: issue.remark ?? '',
+        'Sent by': issue.createdBy ? lookups.userName(issue.createdBy) : '',
+        'Received by': issue.acceptedBy ? lookups.userName(issue.acceptedBy) : '',
+        'Received on': issue.acceptedAt ? istDay(issue.acceptedAt) : '',
+        Remark: [issue.note, issue.remark].filter(Boolean).join(' / '),
       });
     }
   }
@@ -823,9 +862,9 @@ export async function issuedReportRows(from: string, to: string): Promise<Record
 }
 
 export const ISSUED_REPORT_COLUMNS = [
-  'MIN no.', 'Issued on', 'MR no.', 'Project code', 'Project', 'Item code', 'Item', 'Category',
-  'Description', 'Unit', 'Qty issued', 'Qty accepted', 'Status', 'Vehicle', 'Issued by',
-  'Accepted by', 'Accepted on', 'Remark',
+  'MTN no.', 'Direction', 'Sent on', 'MR no.', 'Project code', 'Project', 'Item code', 'Item',
+  'Category', 'Description', 'Unit', 'Qty sent', 'Qty received', 'Status', 'MRN no.', 'Vehicle',
+  'Sent by', 'Received by', 'Received on', 'Remark',
 ] as const;
 
 /** The To issue report: what the page lists, one row per MR line. */
@@ -862,65 +901,67 @@ export async function getIssue(actor: Actor, id: string): Promise<IssueDetailDto
     buildLookups(),
   ]);
 
-  const mrLines = await MrLine.find({ _id: { $in: lines.map((l) => l.mrLineId) } })
+  const mrLines = await MrLine.find({ _id: { $in: lines.map((l) => l.mrLineId).filter(Boolean) } })
     .select('itemId newItemName newUnit unit')
     .lean();
-  const mr = await Mr.findById(issue.mrId).select('no').lean();
-  const lineCount = lines.length;
+  const mr = issue.mrId ? await Mr.findById(issue.mrId).select('no').lean() : null;
+  const direction = directionOf(issue);
+  const open = issue.status === 'ISSUED';
 
   return {
-    id: String(issue._id),
-    rv: issue.rv ?? 0,
-    createdAt: issue.createdAt.toISOString(),
-    updatedAt: issue.updatedAt.toISOString(),
-    no: issue.no,
-    mrId: String(issue.mrId),
-    mrNo: mr?.no ?? '',
-    projectId: String(issue.projectId),
-    projectCode: lookups.projectCode(issue.projectId),
-    status: issue.status,
-    vehicle: issue.vehicle ?? '',
-    createdByName: lookups.userName(issue.createdBy),
-    acceptedByName: issue.acceptedBy ? lookups.userName(issue.acceptedBy) : null,
-    acceptedAt: issue.acceptedAt ? issue.acceptedAt.toISOString() : null,
-    remark: issue.remark ?? '',
-    lineCount,
-    acceptFileCount: (issue.acceptFiles ?? []).length,
+    ...toIssueDto(issue, mr?.no ?? '', lines.length, lookups),
     lines: lines.map((line) => {
-      const mrLine = mrLines.find((l) => String(l._id) === String(line.mrLineId));
-      const item = mrLine?.itemId ? lookups.item(mrLine.itemId) : null;
+      const mrLine = line.mrLineId
+        ? mrLines.find((l) => String(l._id) === String(line.mrLineId))
+        : undefined;
+      const itemId = mrLine?.itemId ?? line.itemId;
+      const item = itemId ? lookups.item(itemId) : null;
       return {
         id: String(line._id),
-        mrLineId: String(line.mrLineId),
+        mrLineId: line.mrLineId ? String(line.mrLineId) : '',
         itemName: item?.name ?? mrLine?.newItemName ?? '—',
-        unit: mrLine ? lineUnit(mrLine, item) : '',
+        unit: mrLine ? lineUnit(mrLine, item) : (item?.unit ?? ''),
         qtyIssued: num(line.qtyIssued),
         qtyAccepted: num(line.qtyAccepted),
       };
     }),
-    canAccept: actor.role === 'SITE' && issue.status === 'ISSUED',
+    // The other side receives it: the site what the store sent, the store what a site sent back.
+    canAccept:
+      open &&
+      (direction === 'TO_SITE'
+        ? actor.role === 'SITE' || actor.role === 'ADMIN'
+        : actor.role === 'STORE' || actor.role === 'ADMIN'),
+    receiptFileRequired: direction === 'TO_SITE',
   };
 }
 
 /**
- * Prototype: A.acceptIssue — a shortfall returns to store stock as a RETURN
- * ledger row, and the MR closes if everything is now accounted for.
+ * The Material Receive Note: the other side receives a transfer.
+ *
+ * Store to site (prototype A.acceptIssue): the site receives it with a paper or photo; a
+ * shortfall returns to store stock as a RETURN ledger row, and the MR closes once everything
+ * is accounted for. Site to store: the store receives it and what arrived goes into store
+ * stock (a SITE_RETURN ledger row); a shortfall stays with the site.
  */
 export async function acceptIssue(
   actor: Actor,
   id: string,
   input: AcceptIssueInput,
   files: Express.Multer.File[] = [],
-): Promise<void> {
-  if (actor.role !== 'SITE' && actor.role !== 'ADMIN') throw forbidden();
-  // Accepting at site is the site's word that the material arrived: a paper or photo goes with it.
-  if (!files.length) throw badRequest(MSG.receiptFileRequired);
+): Promise<{ receiveNo: string }> {
+  const head = await Issue.findById(id).select('direction').lean();
+  if (!head) throw notFound();
+  const toStore = directionOf(head) === 'TO_STORE';
+  const receiver = toStore ? ['STORE', 'ADMIN'] : ['SITE', 'ADMIN'];
+  if (!receiver.includes(actor.role)) throw forbidden();
+  // Receiving at site is the site's word that the material arrived: a paper or photo goes with it.
+  if (!toStore && !files.length) throw badRequest(MSG.receiptFileRequired);
   const papers = await storeReceiptFiles(files, 'issue');
 
   const result = await inTransaction(async (session) => {
     const issue = await Issue.findById(id).session(session);
     if (!issue) throw notFound();
-    if (issue.status !== 'ISSUED') throw conflict('That issue note is already accepted');
+    if (issue.status !== 'ISSUED') throw conflict('That transfer note is already received');
     if (!canSeeProject(actor, String(issue.projectId))) throw forbidden();
     if (input.rv !== undefined && input.rv !== (issue.rv ?? 0)) throw stale();
 
@@ -936,6 +977,8 @@ export async function acceptIssue(
       }
     }
 
+    const receiveNo = await nextReceiveNo(session);
+
     for (const row of input.lines) {
       const line = byId.get(row.issueLineId);
       if (!line) continue;
@@ -943,6 +986,30 @@ export async function acceptIssue(
       const accepted = num(row.qtyAccepted);
       line.qtyAccepted = accepted;
       await line.save({ session });
+
+      if (toStore) {
+        // What arrived from the site is store stock again.
+        if (accepted > 0) {
+          await StockLedger.create(
+            [
+              {
+                at: new Date(),
+                itemId: line.itemId,
+                docType: 'SITE_RETURN',
+                docNo: receiveNo,
+                refNo: issue.no,
+                projectId: issue.projectId,
+                mrLineId: null,
+                qtyIn: accepted,
+                qtyOut: 0,
+                note: 'Sent back from site',
+              },
+            ],
+            { session, ordered: true },
+          );
+        }
+        continue;
+      }
 
       const short = num(num(line.qtyIssued) - accepted);
       if (short > 0) {
@@ -953,7 +1020,7 @@ export async function acceptIssue(
               itemId: line.itemId,
               docType: 'RETURN',
               docNo: issue.no,
-              refNo: '',
+              refNo: receiveNo,
               projectId: issue.projectId,
               mrLineId: line.mrLineId,
               qtyIn: short,
@@ -967,36 +1034,191 @@ export async function acceptIssue(
     }
 
     issue.status = 'ACCEPTED';
+    issue.receiveNo = receiveNo;
     issue.acceptedBy = oid(actor.id) as never;
     issue.acceptedAt = new Date();
     issue.remark = input.remark;
     issue.acceptFiles = papers.stored as never;
     await issue.save({ session });
 
-    await writeAudit(
-      session,
-      'MR',
-      issue.mrId,
-      AUDIT.MR_SITE_ACCEPTED(issue.no),
-      actor.id,
-      input.remark,
-    );
+    if (issue.mrId) {
+      await writeAudit(
+        session,
+        'MR',
+        issue.mrId,
+        AUDIT.MR_SITE_ACCEPTED(issue.no),
+        actor.id,
+        input.remark,
+      );
+    }
 
-    const outbox = await emit(session, 'ISSUE_ACCEPTED', {
-      title: `${issue.no} accepted at site`,
-      body: input.remark,
-      link: `iss:${String(issue._id)}`,
-      to: [{ role: 'STORE' }],
-      actorId: actor.id,
-    });
+    const outbox = toStore
+      ? await emit(session, 'RETURN_RECEIVED', {
+          title: `${issue.no}: received at the store (${receiveNo})`,
+          body: input.remark,
+          link: `iss:${String(issue._id)}`,
+          to: [{ userId: issue.createdBy }],
+          actorId: actor.id,
+        })
+      : await emit(session, 'ISSUE_ACCEPTED', {
+          title: `${issue.no}: received at site (${receiveNo})`,
+          body: input.remark,
+          link: `iss:${String(issue._id)}`,
+          to: [{ role: 'STORE' }],
+          actorId: actor.id,
+        });
 
     await bumpSyncStamp(session);
-    return { mrId: String(issue.mrId), outbox };
+    return { mrId: issue.mrId ? String(issue.mrId) : '', receiveNo, outbox };
   }).catch(async (err: unknown) => {
     await papers.undo();
     throw err;
   });
 
   await enqueueEmails(result.outbox);
-  await closeMrIfComplete(result.mrId, actor.id);
+  if (result.mrId) await closeMrIfComplete(result.mrId, actor.id);
+  return { receiveNo: result.receiveNo };
+}
+
+// ---------------------------------------------------------------------------
+// Material Transfer Note, site back to store
+// ---------------------------------------------------------------------------
+
+type Held = Map<string, { received: number; sentBack: number }>;
+
+/**
+ * What a project has had at site, item by item: received from the store (store transfers, as
+ * received) and from POs delivered to site, and sent back to the store (on the way, or as the
+ * store received it - a shortfall stays with the site).
+ */
+async function heldAtSite(projectId: Types.ObjectId, session?: ClientSession): Promise<Held> {
+  const held: Held = new Map();
+  const add = (itemId: unknown, key: 'received' | 'sentBack', qty: number) => {
+    if (!itemId || !qty) return;
+    const k = String(itemId);
+    const row = held.get(k) ?? { received: 0, sentBack: 0 };
+    row[key] = num(row[key] + qty);
+    held.set(k, row);
+  };
+
+  const iq = Issue.find({ projectId }).select('_id direction status');
+  const issues = await (session ? iq.session(session) : iq).lean();
+  const byIssue = new Map(issues.map((i) => [String(i._id), i]));
+  const lq = IssueLine.find({ issueId: { $in: issues.map((i) => i._id) } }).select(
+    'issueId itemId qtyIssued qtyAccepted',
+  );
+  for (const line of await (session ? lq.session(session) : lq).lean()) {
+    const issue = byIssue.get(String(line.issueId));
+    if (!issue) continue;
+    const accepted = issue.status === 'ACCEPTED';
+    if (directionOf(issue) === 'TO_STORE') {
+      add(line.itemId, 'sentBack', num(accepted ? line.qtyAccepted : line.qtyIssued));
+    } else if (accepted) {
+      add(line.itemId, 'received', num(line.qtyAccepted));
+    }
+  }
+
+  const agg = StockLedger.aggregate<{ _id: unknown; qty: number }>([
+    { $match: { projectId, docType: 'SITE_GRN', itemId: { $ne: null } } },
+    { $group: { _id: '$itemId', qty: { $sum: '$qtyOut' } } },
+  ]);
+  for (const row of await (session ? agg.session(session) : agg)) {
+    add(row._id, 'received', num(row.qty));
+  }
+  return held;
+}
+
+/** What a project has at site and may send back to the store. */
+export async function siteHoldings(actor: Actor, projectId: string): Promise<SiteHoldingDto[]> {
+  if (!Types.ObjectId.isValid(projectId)) throw badRequest('Choose a project');
+  if (!canSeeProject(actor, projectId)) throw forbidden();
+  const [held, lookups] = await Promise.all([heldAtSite(oid(projectId)), buildLookups()]);
+  return [...held.entries()]
+    .map(([itemId, row]) => {
+      const item = lookups.item(itemId);
+      return {
+        itemId,
+        itemCode: item?.code ?? '',
+        itemName: item?.name ?? '—',
+        unit: item?.unit ?? '',
+        received: row.received,
+        sentBack: row.sentBack,
+        held: Math.max(0, num(row.received - row.sentBack)),
+      };
+    })
+    .filter((row) => row.received > 0)
+    .sort((a, b) => a.itemName.localeCompare(b.itemName));
+}
+
+/**
+ * A site sends extra material back to the store: a Material Transfer Note, site to store.
+ * Only what the project has at site, less what it already sent back. Store stock is not
+ * touched until the store receives it (the Material Receive Note).
+ */
+export async function createReturn(actor: Actor, input: CreateReturnInput): Promise<{ no: string }> {
+  if (actor.role !== 'SITE' && actor.role !== 'ADMIN') throw forbidden();
+  if (!canSeeProject(actor, input.projectId)) throw forbidden();
+  const lookups = await buildLookups();
+
+  const result = await inTransaction(async (session) => {
+    const project = await Project.findById(input.projectId).select('_id').session(session).lean();
+    if (!project) throw notFound();
+
+    const want = new Map<string, number>();
+    for (const row of input.lines) {
+      const qty = num(row.qty);
+      if (qty < 0) throw badRequest(MSG.qsNegative);
+      if (!qty) continue;
+      want.set(row.itemId, num((want.get(row.itemId) ?? 0) + qty));
+    }
+    if (!want.size) throw badRequest(MSG.returnQtyRequired);
+
+    const held = await heldAtSite(project._id as Types.ObjectId, session);
+    for (const [itemId, qty] of want) {
+      const row = held.get(itemId);
+      const left = row ? Math.max(0, num(row.received - row.sentBack)) : 0;
+      if (qty > left) {
+        throw badRequest(MSG.returnOverHeld(lookups.item(itemId)?.name ?? 'Item', String(left)));
+      }
+    }
+
+    const [issue] = await Issue.create(
+      [
+        {
+          no: await nextTransferNo(session),
+          direction: 'TO_STORE',
+          mrId: null,
+          projectId: project._id,
+          status: 'ISSUED',
+          vehicle: input.vehicle,
+          note: input.remark,
+          createdBy: actor.id,
+        },
+      ],
+      { session, ordered: true },
+    );
+
+    for (const [itemId, qty] of want) {
+      await IssueLine.create(
+        [{ issueId: issue!._id, mrLineId: null, itemId: oid(itemId), qtyIssued: qty, qtyAccepted: 0 }],
+        { session, ordered: true },
+      );
+    }
+
+    const outbox = await emit(session, 'RETURN_SENT', {
+      title: `${issue!.no}: ${lookups.projectCode(project._id)} is sending material back to the store — receive it (Material Receive Note)`,
+      body: [...want]
+        .map(([itemId, qty]) => `• ${lookups.item(itemId)?.name ?? ''}: ${qty}`)
+        .join('\n'),
+      link: `iss:${String(issue!._id)}`,
+      to: [{ role: 'STORE' }],
+      actorId: actor.id,
+    });
+
+    await bumpSyncStamp(session);
+    return { no: issue!.no, outbox };
+  });
+
+  await enqueueEmails(result.outbox);
+  return { no: result.no };
 }

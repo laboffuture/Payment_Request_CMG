@@ -27,6 +27,8 @@ export const BUILT_ROUTES: readonly string[] = [
   '/pos',
   '/docs',
   '/grn',
+  '/mtn',
+  '/mrn',
   '/issue',
   '/issues',
   '/receive',
@@ -126,24 +128,18 @@ const PLANNED: readonly Planned[] = [
       'Search a PO number and receive against it — one GRN can cover several projects. Received quantity becomes issuable stock; rejected quantity stays open on the PO.',
   },
   {
-    prefix: '/issues',
-    title: 'Issue notes',
-    phase: 4,
-    summary: 'Every issue note raised by the store, and whether site has accepted it.',
-  },
-  {
-    prefix: '/issue',
-    title: 'Issue to site',
+    prefix: '/mtn',
+    title: 'Material Transfer Note',
     phase: 4,
     summary:
-      'Issuable MR lines grouped by MR — never more than the QS-approved store quantity, and never more than stock on hand.',
+      'The store sends material to a site against its MR (never more than the QS-approved store quantity or stock on hand); a site sends extra material back to the store.',
   },
   {
-    prefix: '/receive',
-    title: 'Receive at site',
+    prefix: '/mrn',
+    title: 'Material Receive Note',
     phase: 4,
     summary:
-      'Accept store issues (a shortfall returns to store stock) and receive a PO delivered straight to site.',
+      'The site receives what the store sent (a shortfall returns to store stock) and POs delivered straight to site; the store receives what sites sent back.',
   },
   {
     prefix: '/reports',

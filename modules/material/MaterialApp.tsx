@@ -23,9 +23,9 @@ import Docs from "./screens/Docs";
 import Grn from "./screens/Grn";
 import Inventory from "./screens/Inventory";
 import StoreStock from "./screens/StoreStock";
-import Issue from "./screens/Issue";
-import Issues from "./screens/Issues";
 import IssueDetail from "./screens/IssueDetail";
+import Mtn from "./screens/Mtn";
+import Mrn from "./screens/Mrn";
 import Mrs from "./screens/Mrs";
 import MrNew from "./screens/MrNew";
 import MrPrint from "./screens/MrPrint";
@@ -43,7 +43,6 @@ import PoEdit from "./screens/PoEdit";
 import PoRevise from "./screens/PoRevise";
 import QsQueue from "./screens/QsQueue";
 import PettyCash from "./screens/PettyCash";
-import Receive from "./screens/Receive";
 import Reports from "./screens/Reports";
 import PurchaseHistory from "./screens/PurchaseHistory";
 import Rfqs from "./screens/Rfqs";
@@ -69,13 +68,16 @@ const ROUTES:[string,ComponentType][]=[
   ["/admin/import",ImportInventory],["/admin/items",Items],
   ["/admin/notification-rules",NotificationRules],["/admin/projects",Projects],
 
-  ["/docs",Docs],["/grn",Grn],["/inventory",Inventory],["/store-stock",StoreStock],["/issue",Issue],
-  ["/issues",Issues],["/issues/:id",IssueDetail],
+  ["/docs",Docs],["/grn",Grn],["/inventory",Inventory],["/store-stock",StoreStock],
+  // Material Transfer / Receive Notes; the old Issue to site, Issue notes and Receive at site
+  // addresses open them too
+  ["/mtn",Mtn],["/mtn/:id",IssueDetail],["/mrn",Mrn],
+  ["/issue",Mtn],["/issues",Mtn],["/issues/:id",IssueDetail],
   ["/mrs",Mrs],["/mrs/new",MrNew],["/mrs/print",MrPrint],["/mrs/:id",MrDetail],["/mrs/:id/edit",MrEdit],
   ["/notifications",Notifications],["/petty-cash",PettyCash],["/pm",PmQueue],["/pool",Pool],
   ["/pos",Pos],["/pos/new",PoNew],["/pos/approvals",PoApprovals],["/pos/validate",PoValidate],
   ["/pos/:id",PoDetail],["/pos/:id/edit",PoEdit],["/pos/:id/revise",PoRevise],
-  ["/qs",QsQueue],["/receive",Receive],["/reports",Reports],["/purchase-history",PurchaseHistory],
+  ["/qs",QsQueue],["/receive",Mrn],["/reports",Reports],["/purchase-history",PurchaseHistory],
   ["/rfqs",Rfqs],["/rfqs/:id",RfqDetail],
   ["/vendor",VendorEnquiries],["/vendor/pos",VendorPos],["/vendor/docs",VendorDocs],
   ["/vendor/rfqs/:id",VendorRfqQuote],
@@ -97,7 +99,7 @@ const ICONS:Record<string,ComponentType<{className?:string}>>={
   "/receive":PackageCheck,"/reports":FileBarChart,"/purchase-history":History,"/notifications":Bell,"/pm":ClipboardCheck,
   "/rfqs":MessagesSquare,"/inventory":Boxes,"/store-stock":Warehouse,"/qs":ListChecks,"/pos/validate":BadgeCheck,
   "/pool":Layers,"/pos/new":FilePlus2,"/docs":Receipt,"/pos/approvals":Stamp,"/grn":PackagePlus,
-  "/issue":Truck,"/issues":ScrollText,"/admin/projects":FolderKanban,
+  "/mtn":Truck,"/mrn":PackageCheck,"/issue":Truck,"/issues":ScrollText,"/admin/projects":FolderKanban,
   "/admin/company":Printer,"/admin/categories":Tags,"/admin/items":Package,"/admin/import":Upload,
   "/admin/notification-rules":BellRing,"/admin/email":Mail,"/vendor":MessagesSquare,
   "/vendor/pos":ShoppingCart,"/vendor/docs":Receipt};
