@@ -761,6 +761,26 @@ function StepVendorPrices({
     reference.companies.find((c) => c.id === form.companyId),
     reference.companies.find((c) => c.isDefault),
   );
+  // Every address on file, for the delivery address list: the store address of each company
+  // profile, then each project's site address.
+  const addressChoices = [
+    ...reference.companies
+      .filter((c) => c.storeAddress?.trim())
+      .map((c) => ({
+        key: `co:${c.id}`,
+        kind: 'store' as const,
+        label: `${c.storeAddress.trim().split('\n')[0]} (${c.name})`,
+        address: c.storeAddress.trim(),
+      })),
+    ...reference.projects
+      .filter((p) => p.address?.trim())
+      .map((p) => ({
+        key: `pr:${p.id}`,
+        kind: 'site' as const,
+        label: `${p.code} - ${p.name}`,
+        address: p.address.trim(),
+      })),
+  ];
   const lastAuto = useRef<string | null>(null);
   useEffect(() => {
     const previous = lastAuto.current;
@@ -827,15 +847,51 @@ function StepVendorPrices({
               />
             </label>
 
-            <label className="field">
-              Delivery address
+            {/* Pick any known address (the store, or a project's site) - or type one. */}
+            <div className="field">
+              <label htmlFor="po-delivery-pick">Delivery address</label>
+              <select
+                id="po-delivery-pick"
+                value={addressChoices.find((c) => c.address === form.deliveryAddress.trim())?.key ?? ''}
+                onChange={(e) => {
+                  const choice = addressChoices.find((c) => c.key === e.target.value);
+                  if (choice) setForm((f) => ({ ...f, deliveryAddress: choice.address }));
+                }}
+              >
+                <option value="">
+                  {form.deliveryAddress.trim() ? 'Typed address - or choose one…' : 'Choose an address…'}
+                </option>
+                {addressChoices.some((c) => c.kind === 'store') ? (
+                  <optgroup label="Store">
+                    {addressChoices
+                      .filter((c) => c.kind === 'store')
+                      .map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                ) : null}
+                {addressChoices.some((c) => c.kind === 'site') ? (
+                  <optgroup label="Sites">
+                    {addressChoices
+                      .filter((c) => c.kind === 'site')
+                      .map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                ) : null}
+              </select>
               <textarea
-                rows={2}
+                rows={3}
+                aria-label="Delivery address"
                 placeholder={form.deliverTo === 'SITE' ? 'Site address' : 'Main store'}
                 value={form.deliveryAddress}
                 onChange={(e) => setForm((f) => ({ ...f, deliveryAddress: e.target.value }))}
               />
-            </label>
+            </div>
 
             <label className="field">
               Billing address
