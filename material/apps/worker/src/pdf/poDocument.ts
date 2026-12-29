@@ -12,7 +12,7 @@ import {
   Item,
 } from '@cm/api';
 import { num, r2 } from '@cm/calc';
-import { PO_ST, TAX_MODE_LABELS, chipFor } from '@cm/shared';
+import { PO_ST, TAX_MODE_LABELS, chipFor, poTaxLayout } from '@cm/shared';
 import { BRAND_LOGO_DATA_URI } from './brandLogo.js';
 
 /**
@@ -102,8 +102,6 @@ export async function renderPoHtml(poId: string): Promise<{ html: string; no: st
   const currency = po.currency || company?.currency || '';
   const split = po.taxMode === 'CGST_SGST';
 
-  // One tax row per distinct rate, split into CGST/SGST when the mode says so.
-  const byRate = new Map<number, number>();
   let subtotal = 0;
   let taxTotal = 0;
 
@@ -113,9 +111,6 @@ export async function renderPoHtml(poId: string): Promise<{ html: string; no: st
     const tax = po.taxMode === 'NONE' ? 0 : (amount * num(line.gstPct)) / 100;
     subtotal += amount;
     taxTotal += tax;
-    if (num(line.gstPct) > 0 && po.taxMode !== 'NONE') {
-      byRate.set(num(line.gstPct), r2((byRate.get(num(line.gstPct)) ?? 0) + tax));
-    }
 
     return `<tr>
       <td class="c">${index + 1}</td>
@@ -134,36 +129,32 @@ export async function renderPoHtml(poId: string): Promise<{ html: string; no: st
     </tr>`;
   });
 
-  // Optional extra charges (transport, cutting, round-off…) and the tax entered on each,
-  // already in po.total.
-  const chargeRows = ((po.charges ?? []) as { type: string; amount: number; tax?: number }[])
-    .filter((c) => num(c.amount))
-    .flatMap((c) => [
-      `<tr><td colspan="6" class="r">${esc(c.type)}</td><td class="r">${money(r2(num(c.amount)))}</td></tr>`,
-      ...(num(c.tax ?? 0)
-        ? [`<tr><td colspan="6" class="r">Tax on ${esc(c.type)}</td><td class="r">${money(r2(num(c.tax ?? 0)))}</td></tr>`]
-        : []),
-    ]);
-
-  const chargesTotal = ((po.charges ?? []) as { amount: number; tax?: number }[]).reduce(
-    (sum, c) => sum + num(c.amount) + num(c.tax ?? 0),
-    0,
+  // Optional extra charges (transport, cutting, round-off…), already in po.total. Each is
+  // listed by its amount; the tax on it goes into the tax rows with the lines' tax.
+  const charges = (po.charges ?? []) as { type: string; amount: number; tax?: number }[];
+  const chargesTotal = charges.reduce((sum, c) => sum + num(c.amount) + num(c.tax ?? 0), 0);
+  const layout = poTaxLayout(
+    lines.map((l) => ({ qty: num(l.qty), rate: num(l.rate), gstPct: num(l.gstPct) })),
+    charges,
+    po.taxMode,
   );
+  const chargeRow = (c: { type: string; amount: number }) =>
+    `<tr><td colspan="6" class="r">${esc(c.type)}</td><td class="r">${money(r2(c.amount))}</td></tr>`;
+  const taxedChargeRows = layout.taxedCharges.map(chargeRow);
+  const untaxedChargeRows = layout.untaxedCharges.map(chargeRow);
 
-  const taxRows = [...byRate.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .flatMap(([rate, tax]) =>
-      split
-        ? [
-            `<tr><td colspan="6" class="r">CGST ${rate / 2}%</td><td class="r">${money(r2(tax / 2))}</td></tr>`,
-            `<tr><td colspan="6" class="r">SGST ${rate / 2}%</td><td class="r">${money(r2(tax / 2))}</td></tr>`,
-          ]
-        : [
-            `<tr><td colspan="6" class="r">${
-              po.taxMode === 'IGST' ? 'IGST' : po.taxMode === 'VAT' ? 'VAT' : 'Tax'
-            } ${rate}%</td><td class="r">${money(tax)}</td></tr>`,
-          ],
-    );
+  const taxRows = layout.taxRows.flatMap(({ rate, tax }) =>
+    split
+      ? [
+          `<tr><td colspan="6" class="r">CGST ${rate / 2}%</td><td class="r">${money(r2(tax / 2))}</td></tr>`,
+          `<tr><td colspan="6" class="r">SGST ${rate / 2}%</td><td class="r">${money(r2(tax / 2))}</td></tr>`,
+        ]
+      : [
+          `<tr><td colspan="6" class="r">${
+            po.taxMode === 'IGST' ? 'IGST' : po.taxMode === 'VAT' ? 'VAT' : 'Tax'
+          } ${rate}%</td><td class="r">${money(tax)}</td></tr>`,
+        ],
+  );
 
   const projectCodes = [
     ...new Set(
@@ -276,8 +267,9 @@ export async function renderPoHtml(poId: string): Promise<{ html: string; no: st
     <tbody>
       ${rows.join('')}
       <tr><td colspan="6" class="r">Subtotal</td><td class="r">${money(r2(subtotal))}</td></tr>
+      ${taxedChargeRows.join('')}
       ${taxRows.join('')}
-      ${chargeRows.join('')}
+      ${untaxedChargeRows.join('')}
       <tr><td colspan="6" class="r"><b>Total ${esc(currency)}</b></td>
           <td class="r"><b>${money(r2(subtotal + taxTotal + chargesTotal))}</b></td></tr>
     </tbody>

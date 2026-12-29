@@ -7,6 +7,7 @@ import {
   PO_PAYMENT_MODE_LABELS,
   type PoPaymentMode,
   chipFor,
+  poTaxLayout,
   type CompanyDto,
   type DeliverTo,
   type PoLineDto,
@@ -65,7 +66,7 @@ export interface PoDocumentData {
   date?: string;
   lines: PoDocumentLine[];
   totals: { subtotal: number; taxTotal: number; total: number };
-  /** optional extra charges, printed between the tax and the total; already inside totals.total */
+  /** optional extra charges, already inside totals.total: each by its amount, its tax inside the tax rows */
   charges?: { type: string; amount: number; tax?: number }[];
 }
 
@@ -191,17 +192,17 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
   const split = taxMode === 'CGST_SGST';
   const span = COLUMNS.length - 1;
 
-  // One tax row per distinct rate, as the prototype prints it (§7).
-  const byRate = new Map<number, number>();
-  for (const line of lines) {
-    if (taxMode === 'NONE' || !line.gstPct) continue;
-    const amount = line.qty * line.rate;
-    byRate.set(
-      line.gstPct,
-      Math.round(((byRate.get(line.gstPct) ?? 0) + (amount * line.gstPct) / 100) * 100) /
-        100,
-    );
-  }
+  // Charges by their amount under the subtotal; their tax joins the lines' tax, one row
+  // per rate (split into CGST and SGST when the mode says so).
+  const layout = poTaxLayout(lines, charges, taxMode);
+  const chargeRow = (charge: { type: string; amount: number }) => (
+    <tr key={charge.type}>
+      <Cell colSpan={span} right>
+        {charge.type}
+      </Cell>
+      <Cell right>{money(charge.amount)}</Cell>
+    </tr>
+  );
 
   const deliveryAddress =
     preview.deliveryAddress ||
@@ -317,53 +318,35 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
             <Cell right>{money(totals.subtotal)}</Cell>
           </tr>
 
-          {[...byRate.entries()]
-            .sort((a, b) => a[0] - b[0])
-            .flatMap(([rate, tax]) =>
-              split
-                ? [
-                    <tr key={`c${rate}`}>
-                      <Cell colSpan={span} right>
-                        CGST {rate / 2}%
-                      </Cell>
-                      <Cell right>{money(tax / 2)}</Cell>
-                    </tr>,
-                    <tr key={`s${rate}`}>
-                      <Cell colSpan={span} right>
-                        SGST {rate / 2}%
-                      </Cell>
-                      <Cell right>{money(tax / 2)}</Cell>
-                    </tr>,
-                  ]
-                : [
-                    <tr key={`t${rate}`}>
-                      <Cell colSpan={span} right>
-                        {taxMode === 'IGST' ? 'IGST' : taxMode === 'VAT' ? 'VAT' : 'Tax'}{' '}
-                        {rate}%
-                      </Cell>
-                      <Cell right>{money(tax)}</Cell>
-                    </tr>,
-                  ],
-            )}
+          {layout.taxedCharges.map(chargeRow)}
 
-          {charges.flatMap((charge) => [
-            <tr key={charge.type}>
-              <Cell colSpan={span} right>
-                {charge.type}
-              </Cell>
-              <Cell right>{money(charge.amount)}</Cell>
-            </tr>,
-            ...(charge.tax
+          {layout.taxRows.flatMap(({ rate, tax }) =>
+            split
               ? [
-                  <tr key={`${charge.type}-tax`}>
+                  <tr key={`c${rate}`}>
                     <Cell colSpan={span} right>
-                      Tax on {charge.type}
+                      CGST {rate / 2}%
                     </Cell>
-                    <Cell right>{money(charge.tax)}</Cell>
+                    <Cell right>{money(tax / 2)}</Cell>
+                  </tr>,
+                  <tr key={`s${rate}`}>
+                    <Cell colSpan={span} right>
+                      SGST {rate / 2}%
+                    </Cell>
+                    <Cell right>{money(tax / 2)}</Cell>
                   </tr>,
                 ]
-              : []),
-          ])}
+              : [
+                  <tr key={`t${rate}`}>
+                    <Cell colSpan={span} right>
+                      {taxMode === 'IGST' ? 'IGST' : taxMode === 'VAT' ? 'VAT' : 'Tax'} {rate}%
+                    </Cell>
+                    <Cell right>{money(tax)}</Cell>
+                  </tr>,
+                ],
+          )}
+
+          {layout.untaxedCharges.map(chargeRow)}
 
           <tr>
             <Cell colSpan={span} right>
