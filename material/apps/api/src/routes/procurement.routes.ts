@@ -120,11 +120,12 @@ function unwrapPayload(req: Request, _res: Response, next: NextFunction): void {
 // Consolidation — prototype VIEWS.pool
 // ---------------------------------------------------------------------------
 
-// The material admin looks too - read only, for checking; acting on lines stays with procurement.
+// QS and the material admin look too - read only, for checking; acting on lines (enquiry,
+// query, rejection, PO) stays with procurement.
 procurementRouter.get(
   '/pool',
   requireAuth,
-  authorize('PROC', 'ADMIN'),
+  authorize('PROC', 'QS', 'ADMIN'),
   wrap(async (req, res) => {
     res.json(await listPool(poolQuery.parse(req.query), actorOf(req)));
   }),
@@ -312,7 +313,7 @@ procurementRouter.get(
 procurementRouter.post(
   '/pool/analysis',
   requireAuth,
-  authorize('PROC', 'ADMIN'),
+  authorize('PROC', 'QS', 'ADMIN'),
   validateBody(poolAnalysisInput),
   wrap(async (req, res) => {
     res.json(await poolAnalysis(req.body));

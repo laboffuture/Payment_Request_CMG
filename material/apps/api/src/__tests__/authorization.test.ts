@@ -122,7 +122,8 @@ describe('badge counts follow the role', () => {
     const qsCounts = await qs.get('/api/me/counts');
     // The seed leaves two MRs waiting for QS.
     expect(qsCounts.body.qsQueue).toBe(2);
-    expect(qsCounts.body.pool).toBeUndefined();
+    // QS also sees Consolidate MRs (view only), with the same count as procurement.
+    expect(qsCounts.body.pool).toBe(2);
 
     const proc = await signIn(app, 'proc', 'demo123');
     const procCounts = await proc.get('/api/me/counts');

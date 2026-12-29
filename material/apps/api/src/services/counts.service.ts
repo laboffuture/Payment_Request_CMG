@@ -58,9 +58,11 @@ export async function countsFor(actor: Actor): Promise<Counts> {
     counts.poMgmtApprovals = await Po.countDocuments({ status: 'MGMT_APPROVAL', ...tf });
   }
 
-  if (isBuyer(role)) {
+  if (isBuyer(role) || role === 'QS') {
     const world = await loadWorld();
     counts.pool = poolRows(world).filter((row) => canSeeTrack(actor, row.mr)).length;
+  }
+  if (isBuyer(role)) {
     counts.docs = await VendorDoc.countDocuments({ status: 'SUBMITTED' });
   }
 

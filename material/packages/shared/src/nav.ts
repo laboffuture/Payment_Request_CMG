@@ -60,6 +60,8 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/', label: 'Home' },
     { href: '/qs', label: 'QS queue', count: 'qsQueue' },
     { href: '/pos/validate', label: 'PO validation', count: 'poValidations' },
+    // Procurement's consolidation, to check only: no enquiry, query, rejection or PO from here.
+    { href: '/pool', label: 'Consolidate MRs', count: 'pool' },
     { href: '/mrs', label: 'All MRs' },
     { href: '/pos', label: 'Purchase orders' },
     { href: '/admin/items', label: 'Item master' },

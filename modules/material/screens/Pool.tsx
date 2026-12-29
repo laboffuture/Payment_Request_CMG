@@ -45,8 +45,8 @@ const productKey = (r: { itemId: string; measurement?: string; unit?: string }) 
   `${r.itemId}|${measurementKey(r.measurement)}|${(r.unit ?? '').toLowerCase()}`;
 
 export default function PoolPage() {
-  // Procurement acts on the lines; the material admin only looks (to check), so no enquiry,
-  // query, rejection or PO from here. The server refuses those for the admin as well.
+  // Procurement acts on the lines; QS and the material admin only look (to check), so no
+  // enquiry, query, rejection or PO from here. The server refuses those for them as well.
   const { me } = useSession();
   const viewOnly = me.role !== 'PROC' && me.role !== 'PROC_MGR';
   const router = useRouter();
