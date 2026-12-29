@@ -61,6 +61,16 @@ export default function ProjectsPage() {
       header: 'Company',
       render: (p) => (p.company === LOF_COMPANY ? <b>{LOF_COMPANY}</b> : 'TOP ROCK GLOBAL'),
     },
+    {
+      key: 'address',
+      header: 'Site address',
+      render: (p) =>
+        p.address ? (
+          <span className="whitespace-pre-line text-xs">{p.address}</span>
+        ) : (
+          <span className="text-mut">—</span>
+        ),
+    },
     { key: 'mrs', header: 'MRs', align: 'right', render: (p) => p.mrCount ?? 0 },
     {
       key: 'actions',
@@ -136,16 +146,20 @@ export default function ProjectsPage() {
 
 const PROJECT_KEYS = [['admin', 'projects'], ['reference']];
 
-/** Change a project's code, name or company. */
+/** Change a project's code, name, company or site address. */
 function EditProject({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   const [code, setCode] = useState(project.code);
   const [name, setName] = useState(project.name);
   const [company, setCompany] = useState(project.company ?? '');
-  const save = useAction(() => put<ProjectDto>(`/admin/projects/${project.id}`, { code, name, company }), {
-    success: (p) => `${p.code} saved`,
-    invalidate: PROJECT_KEYS,
-    onDone: onClose,
-  });
+  const [address, setAddress] = useState(project.address ?? '');
+  const save = useAction(
+    () => put<ProjectDto>(`/admin/projects/${project.id}`, { code, name, company, address }),
+    {
+      success: (p) => `${p.code} saved`,
+      invalidate: PROJECT_KEYS,
+      onDone: onClose,
+    },
+  );
   const fromPayment = project.source === 'PAYMENT_APP';
 
   return (
@@ -183,6 +197,14 @@ function EditProject({ project, onClose }: { project: ProjectDto; onClose: () =>
           {company === LOF_COMPANY
             ? 'Requests submitted on this project from now on follow the LAB OF FUTURE flow: Site Engineer → Project Manager → QS → Procurement → QS → Management, each step by people with LAB OF FUTURE under Companies on their login. Requests already submitted keep their flow.'
             : 'The usual flow. Requests already submitted keep their flow.'}
+        </span>
+      </label>
+      <label className="field">
+        Site address
+        <textarea rows={4} maxLength={600} value={address} onChange={(e) => setAddress(e.target.value)} />
+        <span className="text-mut text-xs">
+          A PO delivered to this site gets this as its delivery address. Procurement can still
+          change it on the PO.
         </span>
       </label>
       <p className="text-mut text-sm mb-0">

@@ -12,7 +12,7 @@ import {
   Item,
 } from '@cm/api';
 import { num, r2 } from '@cm/calc';
-import { PO_ST, TAX_MODE_LABELS, chipFor, poTaxLayout } from '@cm/shared';
+import { PO_ST, TAX_MODE_LABELS, chipFor, deliveryAddressFor, poTaxLayout } from '@cm/shared';
 import { BRAND_LOGO_DATA_URI } from './brandLogo.js';
 
 /**
@@ -178,7 +178,15 @@ export async function renderPoHtml(poId: string): Promise<{ html: string; no: st
     .join(', ');
 
   const deliveryAddress =
-    po.deliveryAddress || (po.deliverTo === 'SITE' ? `Site — ${projectCodes}` : 'Main store');
+    po.deliveryAddress ||
+    // A PO saved without one prints the site's or the store's address.
+    deliveryAddressFor(
+      po.deliverTo,
+      projects.map((p) => ({ code: p.code, address: p.address })),
+      company,
+      company?.isDefault ? company : await Company.findOne({ isDefault: true }).select('storeAddress').lean(),
+    ) ||
+    (po.deliverTo === 'SITE' ? `Site — ${projectCodes}` : 'Main store');
   const billingAddress =
     po.billingAddress ||
     [company?.legalName || company?.name, company?.address].filter(Boolean).join('\n');

@@ -129,6 +129,7 @@ export async function listProjects(withCounts = false): Promise<ProjectDto[]> {
     sourceLabel: SOURCE_LABELS[p.source as MasterSource],
     active: !!p.active,
     company: p.company ?? '',
+    address: p.address ?? '',
     ...(withCounts ? { mrCount: counts.get(String(p._id)) ?? 0 } : {}),
   }));
 }
@@ -170,7 +171,13 @@ export async function updateProject(id: string, input: CreateProjectInput): Prom
   }
 
   const company = input.company ?? project.company ?? '';
-  if (project.code === input.code && project.name === input.name && (project.company ?? '') === company) {
+  const address = input.address ?? project.address ?? '';
+  if (
+    project.code === input.code &&
+    project.name === input.name &&
+    (project.company ?? '') === company &&
+    (project.address ?? '') === address
+  ) {
     return (await listProjects()).find((p) => p.id === id)!;
   }
   // A Payment app project keeps a local code or name; its company is always set here.
@@ -181,6 +188,8 @@ export async function updateProject(id: string, input: CreateProjectInput): Prom
   project.name = input.name;
   // Requests already submitted keep the flow they started in; new ones follow this.
   project.company = company;
+  // The sync never touches the address: it is only kept here.
+  project.address = address;
   await project.save();
   await bumpSyncStamp();
   return (await listProjects()).find((p) => p.id === id)!;
@@ -255,6 +264,7 @@ export const toCompanyDto = (c: Record<string, any>): CompanyDto => ({
   taxMode: c.taxMode,
   defaultTax: c.defaultTax ?? 5,
   poTerms: c.poTerms ?? '',
+  storeAddress: c.storeAddress ?? '',
   logoUrl: c.logo?.url ?? null,
   isDefault: !!c.isDefault,
 });

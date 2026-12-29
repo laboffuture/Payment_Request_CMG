@@ -78,6 +78,8 @@ export interface ProjectDto extends Doc {
   active: boolean;
   /** '' = TOP ROCK GLOBAL (the CMG flow); 'LAB OF FUTURE' = that company's own flow */
   company: string;
+  /** the site's address, the delivery address of a PO delivered to this site ('' = not given) */
+  address: string;
   mrCount?: number;
 }
 
@@ -93,6 +95,8 @@ export interface CompanyDto extends Doc {
   taxMode: TaxMode;
   defaultTax: number;
   poTerms: string;
+  /** the main store's address, the delivery address of a PO delivered to the store ('' = not given) */
+  storeAddress: string;
   logoUrl: string | null;
   isDefault: boolean;
 }

@@ -165,6 +165,8 @@ export interface IProject extends Timestamped {
   removed: boolean;
   /** '' = TOP ROCK GLOBAL; 'LAB OF FUTURE' = MRs on it follow that company's own flow */
   company: string;
+  /** the site's address: a PO delivered to this site starts with it as its delivery address */
+  address: string;
 }
 
 const projectSchema = new Schema<IProject>(
@@ -177,6 +179,7 @@ const projectSchema = new Schema<IProject>(
     localEdit: { type: Boolean, default: false },
     removed: { type: Boolean, default: false },
     company: { type: String, default: '' },
+    address: { type: String, default: '' },
   },
   baseOptions(),
 );
@@ -204,6 +207,8 @@ export interface ICompany extends Timestamped {
   taxMode: TaxMode;
   defaultTax: number;
   poTerms: string;
+  /** the main store's address: a PO delivered to the store starts with it as its delivery address */
+  storeAddress: string;
   logo: StoredFileDoc | null;
   /** Exactly one true — enforced in the company service, not by an index. */
   isDefault: boolean;
@@ -222,6 +227,7 @@ const companySchema = new Schema<ICompany>(
     taxMode: { type: String, enum: TAX_MODES, default: 'VAT' },
     defaultTax: moneyField(),
     poTerms: { type: String, default: '' },
+    storeAddress: { type: String, default: '' },
     logo: { type: fileSchema, default: null },
     isDefault: { type: Boolean, default: false, index: true },
   },

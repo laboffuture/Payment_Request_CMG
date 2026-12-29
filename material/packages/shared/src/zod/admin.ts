@@ -72,6 +72,8 @@ export const createProjectInput = z.object({
   name: z.string().trim().min(1, MSG.projectFieldsRequired).max(160),
   /** '' = TOP ROCK GLOBAL; LAB OF FUTURE gives the project's MRs that company's flow */
   company: z.enum(PROJECT_COMPANIES).optional(),
+  /** the site's address; left out = kept as it is */
+  address: z.string().trim().max(600).optional(),
 });
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
 
@@ -91,6 +93,8 @@ export const upsertCompanyInput = z.object({
   taxMode: z.enum(TAX_MODES).default('VAT'),
   defaultTax: money.default(5),
   poTerms: z.string().max(4000).optional().default(''),
+  /** left out = kept as it is */
+  storeAddress: z.string().trim().max(600).optional(),
   isDefault: z.boolean().default(false),
 });
 export type UpsertCompanyInput = z.infer<typeof upsertCompanyInput>;

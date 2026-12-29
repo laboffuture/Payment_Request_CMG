@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@mm/lib/nav';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -34,6 +34,7 @@ import {
   type TaxMode,
   type VendorDto,
   type VendorSuggestionDto,
+  deliveryAddressFor,
 } from '@cm/shared';
 import { del, get, newIdempotencyKey, post, put } from '@mm/lib/api';
 import { Btn, Card, EmptyState, PageHeader, Stack, Stepper, StickyActionBar, Tag } from '@mm/components/ui';
@@ -750,6 +751,27 @@ function StepVendorPrices({
   useEffect(() => {
     if (followMr && form.deliverTo !== followMr) setForm((f) => ({ ...f, deliverTo: followMr }));
   }, [followMr, form.deliverTo, setForm]);
+  // The delivery address follows where the PO goes: the project's site address, or the main
+  // store's. It is filled in while the box is empty or still holds the last address filled in;
+  // an address procurement typed stays as typed.
+  const projectCodes = [...new Set(rows.map((r) => r.projectCode))].join('|');
+  const autoAddress = deliveryAddressFor(
+    form.deliverTo,
+    reference.projects.filter((p) => projectCodes.split('|').includes(p.code)),
+    reference.companies.find((c) => c.id === form.companyId),
+    reference.companies.find((c) => c.isDefault),
+  );
+  const lastAuto = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = lastAuto.current;
+    lastAuto.current = autoAddress;
+    if (!autoAddress) return;
+    setForm((f) =>
+      (!f.deliveryAddress.trim() || f.deliveryAddress === previous) && f.deliveryAddress !== autoAddress
+        ? { ...f, deliveryAddress: autoAddress }
+        : f,
+    );
+  }, [autoAddress, setForm]);
   const [taxForAll, setTaxForAll] = useState(String(DEFAULT_PO_GST_PCT));
 
   return (

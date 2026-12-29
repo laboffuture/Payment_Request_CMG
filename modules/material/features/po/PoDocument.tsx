@@ -8,6 +8,7 @@ import {
   type PoPaymentMode,
   chipFor,
   poTaxLayout,
+  deliveryAddressFor,
   type CompanyDto,
   type DeliverTo,
   type PoLineDto,
@@ -204,8 +205,15 @@ export function PoDocument({ preview }: { preview: PoDocumentData }) {
     </tr>
   );
 
+  // A PO saved without a delivery address prints the site's or the store's.
   const deliveryAddress =
     preview.deliveryAddress ||
+    deliveryAddressFor(
+      preview.deliverTo,
+      reference.projects.filter((p) => projectCodes.includes(p.code)),
+      company,
+      reference.companies.find((c) => c.isDefault),
+    ) ||
     (preview.deliverTo === 'SITE' ? `Site — ${projectCodes.join(', ')}` : 'Main store');
   const billingAddress =
     preview.billingAddress ||

@@ -32,6 +32,7 @@ const blank = (): Omit<CompanyDto, 'id' | 'rv' | 'createdAt' | 'updatedAt' | 'lo
   taxMode: 'VAT',
   defaultTax: 5,
   poTerms: '',
+  storeAddress: '',
   isDefault: false,
 });
 
@@ -202,6 +203,19 @@ export default function CompanyPage() {
           <label className="field">
             Address
             <textarea rows={3} value={form.address} onChange={(e) => set('address', e.target.value)} />
+          </label>
+
+          <label className="field">
+            Store address
+            <textarea
+              rows={3}
+              value={form.storeAddress}
+              onChange={(e) => set('storeAddress', e.target.value)}
+            />
+            <span className="text-mut text-xs">
+              Where the main store receives goods. A PO delivered to the store gets this as its
+              delivery address (the default company&apos;s, if this company has none).
+            </span>
           </label>
 
           <label className="field">

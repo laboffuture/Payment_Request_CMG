@@ -15,3 +15,4 @@ export * from './zod/rfq.js';
 export * from './zod/po.js';
 export * from './zod/store.js';
 export * from './poTax.js';
+export * from './deliveryAddress.js';
