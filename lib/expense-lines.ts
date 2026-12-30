@@ -6,8 +6,9 @@ export const EXPENSE_CATEGORIES=["Travel","Food","Stationery","Fuel","Courier & 
   "Repairs & Maintenance","Staff Welfare","Site Consumables","Miscellaneous"];
 
 export type ExpenseLine={sn:number;date:string;category:string;description:string;amount:number;
-  /* the bill's file name as uploaded with the request */
-  bill:string};
+  /* the bills' file names as uploaded with the request; bill is the first, kept for requests
+     saved when a line held one bill */
+  bill:string;bills:string[]};
 
 const num=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)?n:0};
 const round2=(n:number)=>Math.round(n*100)/100;
@@ -22,13 +23,20 @@ export function readExpenseLines(raw:unknown):ExpenseLine[]{
   if(typeof raw==="string"){if(!raw.trim())return [];try{v=JSON.parse(raw)}catch{return []}}
   if(!Array.isArray(v))return [];
   return v.map((l,i)=>({sn:i+1,date:String(l?.date??""),category:String(l?.category??""),
-    description:String(l?.description??""),amount:num(l?.amount),bill:String(l?.bill??"")}));
+    description:String(l?.description??""),amount:num(l?.amount),...billsOf(l)}));
+}
+
+function billsOf(l:{bill?:unknown;bills?:unknown}|null|undefined){
+  const list=Array.isArray(l?.bills)?l.bills.map(b=>String(b??"")).filter(Boolean)
+    :l?.bill?[String(l.bill)]:[];
+  return {bill:list[0]||"",bills:list};
 }
 
 /* What the server accepts: at least one line, each dated, categorised, described and above zero. */
 export function checkExpenseLines(raw:unknown):{lines:ExpenseLine[];error?:string}{
   const lines=readExpenseLines(raw).map(l=>({...l,date:l.date.trim(),category:l.category.trim().slice(0,60),
-    description:l.description.trim().slice(0,300),bill:l.bill.trim().slice(0,200),amount:round2(l.amount)}));
+    description:l.description.trim().slice(0,300),amount:round2(l.amount),
+    ...billsOf({bills:l.bills.map(b=>b.trim().slice(0,200)).filter(Boolean).slice(0,20)})}));
   if(!lines.length)return {lines,error:"Add at least one expense to the breakup."};
   if(lines.length>200)return {lines,error:"An expense breakup holds at most 200 lines."};
   for(const l of lines){

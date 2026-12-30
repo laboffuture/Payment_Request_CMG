@@ -26,7 +26,7 @@ import AuditTrail from "./AuditTrail";
 import SettingsDesk from "./SettingsDesk";
 import{ExtraFields,packExtra,refreshFields,useExtraFields}from"./ExtraFields";
 import{FIELD_ORDER,labelFor,ruleFor,fieldsFor,choicesFor,isExpenseSubmission}from"../lib/payment-fields";
-import{ExpenseBreakupEditor,ExpenseSummary,blankExpenseRow,billName,type ExpenseRow}from"./ExpenseBreakup";
+import{ExpenseBreakupEditor,ExpenseSummary,blankExpenseRow,billNames,type ExpenseRow}from"./ExpenseBreakup";
 import{expenseTotal}from"../lib/expense-lines";
 import{distinct,jobFor,parseJobs}from"../lib/jobs";
 import{defaultCurrencyFor,isPartPaid,isQsDepartment,remainingOf}from"../lib/payment-stages";
@@ -548,14 +548,14 @@ function PaymentForm({close,added,companies,departments,natures,currencies,tdsCh
    return()=>{live=false;clearTimeout(t)}},[v.vendor]);
   const submit=async(e:any)=>{e.preventDefault();if(saving)return;
  /* Every expense line carries its bill. */
- if(expenses){const missing=rows.findIndex(r=>!r.file);
+ if(expenses){const missing=rows.findIndex(r=>!r.files.length);
    if(missing>=0){setFailed(`Expense ${missing+1}: upload the bill.`);return}
    if(!(total>0)){setFailed("Add the expenses - the total must be above zero.");return}}
  setSaving(true);setFailed("");
  /* The number comes back from the server, which owns it. */
  let p:any={...v,extra:packExtra(extraFields,extra),amount:expenses?total:Number(v.amount),
    ...(expenses?{expenseLines:rows.map((r,i)=>({date:r.date,category:r.category,description:r.description,
-     amount:Number(r.amount),bill:billName(i+1,r.file!)}))}:{}),
+     amount:Number(r.amount),bills:billNames(i+1,r.files)}))}:{}),
    status:"Submitted",owner:"Accountant queue",urgency:"Normal"};
  try{
    const r=await fetch("/api/payments",{method:"POST",headers:{"content-type":"application/json"},
@@ -578,7 +578,7 @@ function PaymentForm({close,added,companies,departments,natures,currencies,tdsCh
    who opens it afterwards sees the same list. */
 for(const file of files){try{const dataUrl=await asDataUrl(file);await fetch("/api/attachments",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({entityType:"payment",entityId:String(p.id),kind:"Other",fileName:file.name,dataUrl})});}catch{}}
 /* Each expense line's bill, under the name its line records. */
-if(expenses)for(const [i,r] of rows.entries()){if(!r.file)continue;try{const dataUrl=await asDataUrl(r.file);await fetch("/api/attachments",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({entityType:"payment",entityId:String(p.id),kind:"Bill",fileName:billName(i+1,r.file),dataUrl})});}catch{}}setSaving(false);refreshBudgets();added(p)};return <><button className="overlay" onClick={close}/><form className={expenses?"modal xb-modal":"modal"} onSubmit={submit}><header><div><small>NEW REQUEST</small><h2>Create payment request</h2></div><button type="button" onClick={close}><X/></button></header><div className="form">
+if(expenses)for(const [i,r] of rows.entries()){const names=billNames(i+1,r.files);for(const [j,file] of r.files.entries()){try{const dataUrl=await asDataUrl(file);await fetch("/api/attachments",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({entityType:"payment",entityId:String(p.id),kind:"Bill",fileName:names[j],dataUrl})});}catch{}}}setSaving(false);refreshBudgets();added(p)};return <><button className="overlay" onClick={close}/><form className={expenses?"modal xb-modal":"modal"} onSubmit={submit}><header><div><small>NEW REQUEST</small><h2>Create payment request</h2></div><button type="button" onClick={close}><X/></button></header><div className="form">
  {fieldsFor(v.nature).map(key=>{
    const need=ruleFor(v.nature,key);
    if(need==="H"||key==="description")return null;

@@ -24,6 +24,15 @@
 .xb-bill.has{border-style:solid;border-color:#1baf7a;color:#067647;background:#ecfdf3}
 .xb-bill svg{width:14px;height:14px;flex:none}
 .xb-bill input{display:none}
+.xb-bills{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.xb-chip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 4px 0 8px;max-width:190px;
+  border:1px solid #1baf7a;border-radius:7px;background:#ecfdf3;color:#067647;font-size:12px;white-space:nowrap}
+.xb-chip>span{overflow:hidden;text-overflow:ellipsis}
+.xb-chip svg{width:13px;height:13px;flex:none}
+.xb-chip button{display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:5px;
+  background:transparent;color:#067647;cursor:pointer}
+.xb-chip button:hover{background:#d1fadf}
+.xb-links{display:flex;flex-wrap:wrap;gap:4px 10px}
 .xb-del{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:7px;border:1px solid #fecdca;
   background:#fff;color:#b42318;cursor:pointer}
 .xb-del:disabled{opacity:.35;cursor:not-allowed}
