@@ -230,10 +230,19 @@ export function materialStatusOf(q: {
  * An MR's status chip. One waiting for its first approval on a corporate purchase or IT
  * assets project is with Operations or the IT Manager, not the PM.
  */
-export const mrChipFor = (status: string, projectCode?: string | null): ChipSpec => {
+export const mrChipFor = (status: string, projectCode?: string | null, track?: string | null): ChipSpec => {
   const dept = status === 'PM_PENDING' ? firstApproverForProjectCode(projectCode) : null;
-  return dept ? { label: `With ${dept.approver}`, tone: 'amb' } : chipFor(MR_ST, status);
+  if (dept) return { label: `With ${dept.approver}`, tone: 'amb' };
+  // LAB OF FUTURE's MRs are checked by the Quantity Verifier, not QS.
+  if (status === 'QS_PENDING' && track === 'LOF') return { label: 'With Quantity Verifier', tone: 'blu' };
+  return chipFor(MR_ST, status);
 };
+
+/** A PO's chip; LAB OF FUTURE's are validated by the Quantity Verifier, not QS. */
+export const poChipFor = (status: string, track?: string | null): ChipSpec =>
+  status === 'QS_VALIDATION' && track === 'LOF'
+    ? { label: 'With Quantity Verifier for validation', tone: 'amb' }
+    : chipFor(PO_ST, status);
 
 export const chipFor = <T extends string>(
   map: Record<string, ChipSpec>,

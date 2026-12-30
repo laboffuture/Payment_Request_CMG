@@ -11,7 +11,7 @@ import type {
   ProcHoldAnswerInput,
   ProcHoldDto,
 } from '@cm/shared';
-import { MSG, materialStatusOf } from '@cm/shared';
+import { MSG, materialStatusOf, qsRoleForTrack } from '@cm/shared';
 import { inTransaction } from '../db.js';
 import { AUDIT, writeAudit } from '../lib/audit.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
@@ -22,7 +22,7 @@ import { enqueueEmails } from '../jobs/queues.js';
 import type { Actor } from '../middleware/auth.js';
 import { buildLookups, today } from '../lib/lookups.js';
 import { loadWorld } from '../lib/world.js';
-import { assertTrack, canSeeTrack, trackOfMrLines } from '../lib/track.js';
+import { actsAsQs, assertQsOf, assertTrack, canSeeTrack, trackOfMrLines } from '../lib/track.js';
 import { Mr, MrLine } from '../models/mr.js';
 import { Po, PoLine } from '../models/po.js';
 import { closeMrIfComplete } from './mr.service.js';
@@ -443,7 +443,7 @@ export async function holdPoolLines(
         : `Procurement rejected ${rows.length} material(s) — ${mrNos.join(', ')}`,
       body: `${rows.map((r) => r.itemName).join(', ')} — ${input.remark}`.slice(0, 500),
       link: 'qs:procurement',
-      to: [{ role: 'QS' }],
+      to: [{ role: qsRoleForTrack(track) }],
       track,
       actorId: actor.id,
     });
@@ -474,7 +474,10 @@ export async function listProcHolds(actor?: Actor): Promise<ProcHoldDto[]> {
       .lean(),
   ]);
   const mrOf = new Map(
-    mrs.filter((m) => !actor || canSeeTrack(actor, m)).map((m) => [String(m._id), m]),
+    mrs
+      // QS answers TOP ROCK GLOBAL's queries, the Quantity Verifier LAB OF FUTURE's.
+      .filter((m) => !actor || (canSeeTrack(actor, m) && (actor.role !== 'QS' && actor.role !== 'VIEW' ? true : actsAsQs(actor, m))))
+      .map((m) => [String(m._id), m]),
   );
 
   return lines.flatMap((l) => {
@@ -534,6 +537,7 @@ export async function answerProcHold(
     const mr = await Mr.findById(line.mrId).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     mrId = String(mr._id);
 
     const item = line.itemId ? lookups.item(line.itemId) : null;

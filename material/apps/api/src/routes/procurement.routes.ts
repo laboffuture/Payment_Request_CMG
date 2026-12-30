@@ -340,14 +340,15 @@ procurementRouter.post(
 procurementRouter.get(
   '/pool/holds',
   requireAuth,
-  authorize('PROC', 'QS', 'ADMIN'),
+  authorize('PROC', 'QS', 'VIEW', 'ADMIN'),
   wrap(async (req, res) => res.json(await listProcHolds(actorOf(req)))),
 );
 
 procurementRouter.post(
   '/pool/holds/:lineId/answer',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   poFileUpload.array('files', MAX_BOQ_FILES),
   unwrapPayload,
   validateBody(procHoldAnswerInput),
@@ -537,7 +538,8 @@ procurementRouter.post(
 procurementRouter.post(
   '/pos/:id/validate',
   requireAuth,
-  authorize('QS', 'IT'),
+  // QS, the Quantity Verifier for LAB OF FUTURE's POs, or the IT Manager for TRG-IT's.
+  authorize('QS', 'VIEW', 'IT'),
   idempotency,
   validateBody(poValidateInput),
   wrap(async (req, res) => {

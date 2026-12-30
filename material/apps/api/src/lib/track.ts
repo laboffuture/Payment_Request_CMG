@@ -1,5 +1,5 @@
 import type { ClientSession } from 'mongoose';
-import { LOF_COMPANY, MSG, trackOfCompany, type MrTrack } from '@cm/shared';
+import { LOF_COMPANY, MSG, qsLabelForTrack, qsRoleForTrack, trackOfCompany, type MrTrack } from '@cm/shared';
 import { badRequest, forbidden } from './errors.js';
 import { Mr, MrLine } from '../models/mr.js';
 import { Po } from '../models/po.js';
@@ -34,6 +34,25 @@ export const canSeeTrack = (actor: Actor, doc: { track?: string | null } | null 
 export function assertTrack(actor: Actor, doc: { track?: string | null } | null | undefined): void {
   if (!canSeeTrack(actor, doc)) throw forbidden(MSG.lofOnly);
 }
+
+/**
+ * Is this person the one who does QS's work on this record? QS on TOP ROCK GLOBAL's, the
+ * Quantity Verifier on LAB OF FUTURE's.
+ */
+export const actsAsQs = (actor: Actor, doc: { track?: string | null } | null | undefined): boolean =>
+  actor.role === qsRoleForTrack(doc?.track) && canSeeTrack(actor, doc);
+
+/** Refuse QS's step on this record to anybody else. */
+export function assertQsOf(actor: Actor, doc: { track?: string | null } | null | undefined): void {
+  if (!actsAsQs(actor, doc)) throw forbidden(MSG.qsStepOwner(qsLabelForTrack(doc?.track)));
+}
+
+/**
+ * QS's queues: QS works TOP ROCK GLOBAL's records, the Quantity Verifier LAB OF FUTURE's
+ * (and only if LAB OF FUTURE is ticked on their login). Anyone else: no filter.
+ */
+export const qsQueueFilter = (actor: Actor): Record<string, unknown> =>
+  actor.role === 'QS' ? { track: { $ne: LOF } } : actor.role === 'VIEW' ? (worksLof(actor) ? { track: LOF } : { _id: null }) : {};
 
 /** The flow an MR on this project is stamped with when it is submitted. */
 export async function trackOfProject(projectId: unknown, session?: ClientSession): Promise<MrTrack> {

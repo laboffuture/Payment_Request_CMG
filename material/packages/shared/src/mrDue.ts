@@ -19,6 +19,8 @@ export interface MrDueInput {
   stageSince?: string | null;
   /** procurement has a query or a rejection open with QS on one of its materials */
   procQuery?: boolean;
+  /** 'LOF' = LAB OF FUTURE, whose QS step is the Quantity Verifier's */
+  track?: string | null;
 }
 
 export interface MrDue {
@@ -56,6 +58,7 @@ export function mrDue(mr: MrDueInput, now: number = Date.now()): MrDue {
     open: true,
   });
 
+  const qs = mr.track === 'LOF' ? 'Quantity Verifier' : 'QS';
   switch (mr.status) {
     case 'DRAFT':
     case 'SENT_BACK':
@@ -64,9 +67,9 @@ export function mrDue(mr: MrDueInput, now: number = Date.now()): MrDue {
     case 'PM_PENDING':
       return open(firstApproverForProjectCode(mr.projectCode)?.approver ?? 'PM');
     case 'QS_PENDING':
-      return open('QS');
+      return open(qs);
     case 'APPROVED':
-      return open(mr.procQuery ? 'QS' : 'Procurement');
+      return open(mr.procQuery ? qs : 'Procurement');
     case 'PROC_REVIEW':
       return open('Procurement');
     case 'REJECTED':

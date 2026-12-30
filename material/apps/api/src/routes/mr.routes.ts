@@ -117,7 +117,7 @@ mrRouter.put(
   requireAuth,
   // ADMIN: correcting a submitted MR before QS verifies it; QS: correcting one at any stage
   // (the service holds the rule).
-  authorize('SITE', 'PM', 'ADMIN', 'QS'),
+  authorize('SITE', 'PM', 'ADMIN', 'QS', 'VIEW'),
   validateBody(upsertMrInput),
   wrap(async (req, res) => {
     res.json(await updateMr(actorOf(req), req.params.id!, req.body));
@@ -209,7 +209,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/qs-approve',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   idempotency,
   validateBody(qsApproveInput),
   wrap(async (req, res) => {
@@ -221,7 +222,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/send-back',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mrCommentInput),
   wrap(async (req, res) => {
     await sendBackMr(actorOf(req), req.params.id!, req.body);
@@ -233,7 +235,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/line-queries',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mrLineQueryInput),
   wrap(async (req, res) => {
     await queryMrLines(actorOf(req), req.params.id!, req.body);
@@ -245,7 +248,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/lines/:lineId/drop',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mrLineDropInput),
   wrap(async (req, res) => {
     await dropMrLine(actorOf(req), req.params.id!, req.params.lineId!, req.body);
@@ -257,7 +261,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/qs-close',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mrCommentInput),
   wrap(async (req, res) => {
     await qsCloseAsPurchased(actorOf(req), req.params.id!, req.body);
@@ -268,7 +273,8 @@ mrRouter.post(
 mrRouter.post(
   '/mrs/:id/reject',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mrCommentInput),
   wrap(async (req, res) => {
     await rejectMr(actorOf(req), req.params.id!, req.body);
@@ -281,7 +287,8 @@ mrRouter.post(
 mrRouter.post(
   '/mr-lines/:id/approve-new',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   idempotency,
   wrap(async (req, res) => {
     await approveNewItem(actorOf(req), req.params.id!);
@@ -292,7 +299,8 @@ mrRouter.post(
 mrRouter.post(
   '/mr-lines/:id/map',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   validateBody(mapNewItemInput),
   wrap(async (req, res) => {
     await mapNewItem(actorOf(req), req.params.id!, req.body);
@@ -303,7 +311,8 @@ mrRouter.post(
 mrRouter.post(
   '/mr-lines/:id/reject',
   requireAuth,
-  authorize('QS'),
+  // QS on TOP ROCK GLOBAL's MRs, the Quantity Verifier (VIEW) on LAB OF FUTURE's.
+  authorize('QS', 'VIEW'),
   wrap(async (req, res) => {
     await rejectNewItem(actorOf(req), req.params.id!);
     res.json({ ok: true });

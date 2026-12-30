@@ -82,7 +82,7 @@ export function MrTable({ rows }: { rows: MrDto[] }) {
     {
       key: 'status',
       header: 'Status',
-      render: (m) => <Chip spec={mrChipFor(m.status, m.projectCode)} />,
+      render: (m) => <Chip spec={mrChipFor(m.status, m.projectCode, m.track)} />,
     },
     {
       key: 'due',

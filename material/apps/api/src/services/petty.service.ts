@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 import { num } from '@cm/calc';
 import type { MrCommentInput, PettyApproveInput, PettyGrnInput } from '@cm/shared';
-import { isBuyer } from '@cm/shared';
+import { isBuyer, qsRoleForTrack } from '@cm/shared';
 import { inTransaction } from '../db.js';
 import { writeAudit } from '../lib/audit.js';
 import { nextGrnNo } from '../lib/counters.js';
@@ -74,7 +74,7 @@ export async function pettyApprove(
       title: `${mr.no} petty cash approved — post the GRN once bought (${lookups.projectCode(mr.projectId)})`,
       body: input.comment,
       link: `mr:${String(mr._id)}`,
-      to: [{ userId: mr.createdBy }, { role: 'QS' }],
+      to: [{ userId: mr.createdBy }, { role: qsRoleForTrack(mr.track) }],
       actorId: actor.id,
     });
     await bumpSyncStamp(session);
@@ -103,7 +103,7 @@ export async function pettySendBack(
       title: `${mr.no} petty cash sent back to QS by procurement`,
       body: input.comment,
       link: `mr:${String(mr._id)}`,
-      to: [{ role: 'QS' }, { userId: mr.createdBy }],
+      to: [{ role: qsRoleForTrack(mr.track) }, { userId: mr.createdBy }],
       actorId: actor.id,
     });
     await bumpSyncStamp(session);
@@ -131,7 +131,7 @@ export async function pettyReject(
       title: `${mr.no} petty cash rejected by procurement`,
       body: input.comment,
       link: `mr:${String(mr._id)}`,
-      to: [{ userId: mr.createdBy }, mr.pmBy ? { userId: mr.pmBy } : null, { role: 'QS' }],
+      to: [{ userId: mr.createdBy }, mr.pmBy ? { userId: mr.pmBy } : null, { role: qsRoleForTrack(mr.track) }],
       actorId: actor.id,
     });
     await bumpSyncStamp(session);
@@ -220,7 +220,7 @@ export async function postPettyGrn(
         title: `${no} posted at site for petty cash ${mr.no}`,
         body: `Bill / receipt: ${input.billNo}` + (input.remark ? `\n${input.remark}` : ''),
         link: `mr:${String(mr._id)}`,
-        to: [{ role: 'QS' }, ...BUYERS, mr.pmBy ? { userId: mr.pmBy } : null],
+        to: [{ role: qsRoleForTrack(mr.track) }, ...BUYERS, mr.pmBy ? { userId: mr.pmBy } : null],
         actorId: actor.id,
       });
       await bumpSyncStamp(session);

@@ -38,7 +38,7 @@ describe('Quantity Verifier', () => {
   it('comes from the payment role of that name, with its own menu', () => {
     expect(materialRolesOf({ roles: ['Quantity Verifier'] } as never)).toEqual(['VIEW']);
     expect(ROLE_NAMES.VIEW).toBe('Quantity Verifier');
-    expect(NAV.VIEW.map((n) => n.href)).toEqual(['/', '/mrs', '/admin/items', '/reports']);
+    expect(NAV.VIEW.map((n) => n.href)).toEqual(['/', '/qs', '/pos/validate', '/mrs', '/admin/items', '/reports']);
   });
 
   it('sees every MR and the reports', async () => {
@@ -61,6 +61,8 @@ describe('Quantity Verifier', () => {
 
   it('acts nowhere else', async () => {
     expect((await qv.get('/api/pool')).status).toBe(403);
+    // Outside LAB OF FUTURE its queues are empty: QS's TOP ROCK GLOBAL work stays with QS.
+    expect((await qv.get('/api/mrs?queue=qs')).body.rows).toEqual([]);
     expect((await qv.get('/api/admin/users')).status).toBe(403);
     const mrs = (await qv.get('/api/mrs')).body.rows as { id: string }[];
     if (mrs.length) {

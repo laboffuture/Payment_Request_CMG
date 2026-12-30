@@ -5,10 +5,9 @@ import { useParams, useRouter } from '@mm/lib/nav';
 import { useQuery } from '@tanstack/react-query';
 import {
   MSG,
-  PO_ST,
   ROLE_NAMES,
-  chipFor,
   isBuyer,
+  poChipFor,
   type PoAllocDto,
   type PoDetailDto,
   type Role,
@@ -100,7 +99,7 @@ export default function PoDetailPage() {
           title={
             <span className="flex items-center gap-3 flex-wrap">
               <span className="font-mono">{data.displayNo}</span>
-              <Chip spec={chipFor(PO_ST, data.status)} />
+              <Chip spec={poChipFor(data.status, data.track)} />
               {data.track === 'LOF' ? <Tag label="LAB OF FUTURE" tone="pur" /> : null}
             </span>
           }

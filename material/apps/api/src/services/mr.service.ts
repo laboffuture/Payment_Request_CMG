@@ -3,6 +3,8 @@ import { lineCalc, mrNoFor, num, shouldCloseMr, stock } from '@cm/calc';
 import {
   MAX_BOQ_FILES,
   MR_HANDOVER_ACTION,
+  qsLabelForTrack,
+  qsRoleForTrack,
   earliestRequiredDateFor,
   isBuyer,
   isPettyCash,
@@ -49,7 +51,7 @@ import { AuditLog, EmailOutbox, Notification } from '../models/system.js';
 import { Po, PoAlloc } from '../models/po.js';
 import { Rfq, RfqLine } from '../models/rfq.js';
 import { canSeeProject, projectScopeOf, type Actor } from '../middleware/auth.js';
-import { LOF, assertTrack, trackFilter, trackOfProject, worksLof } from '../lib/track.js';
+import { LOF, actsAsQs, assertQsOf, assertTrack, qsQueueFilter, trackFilter, trackOfProject, worksLof } from '../lib/track.js';
 import { toCompanyDto } from './masters.service.js';
 
 /**
@@ -230,6 +232,8 @@ function listFilterFor(
   } else if (query.queue === 'qs') {
     filter.status = 'QS_PENDING';
     delete filter.createdBy;
+    // QS works TOP ROCK GLOBAL's MRs, the Quantity Verifier LAB OF FUTURE's.
+    Object.assign(filter, qsQueueFilter(actor));
   } else if (query.queue === 'petty') {
     // Procurement: petty cash to review. A site engineer: their own, waiting for a GRN.
     filter.status = actor.role === 'SITE' ? 'GRN_PENDING' : 'PROC_REVIEW';
@@ -300,7 +304,7 @@ const ADMIN_EDITABLE = ['PM_PENDING', 'QS_PENDING', 'SENT_BACK'];
 /** QS may correct any submitted MR, at any stage, the same way - saved in place. */
 const canAdminEdit = (actor: Actor, mr: Record<string, any>): boolean =>
   (actor.role === 'ADMIN' && ADMIN_EDITABLE.includes(mr.status)) ||
-  (actor.role === 'QS' && mr.status !== 'DRAFT');
+  (actsAsQs(actor, mr) && mr.status !== 'DRAFT');
 
 /** What is already ordered, on an enquiry or issued against each line - a correction cannot undo it. */
 type LineTies = Map<string, { held: number; issued: number }>;
@@ -326,10 +330,10 @@ const deliverToFrom = (actor: Actor, input: UpsertMrInput): DeliverTo | '' =>
 
 /** QS may close an MR as already purchased while it waits for QS, or once approved and open. */
 const canQsClose = (actor: Actor, mr: Record<string, any>): boolean =>
-  actor.role === 'QS' && (mr.status === 'QS_PENDING' || mr.status === 'APPROVED');
+  actsAsQs(actor, mr) && (mr.status === 'QS_PENDING' || mr.status === 'APPROVED');
 
 const canQs = (actor: Actor, mr: Record<string, any>): boolean =>
-  actor.role === 'QS' && mr.status === 'QS_PENDING';
+  actsAsQs(actor, mr) && mr.status === 'QS_PENDING';
 
 /**
  * The first approval, before QS ever sees the request: Operations for the corporate purchase
@@ -571,7 +575,7 @@ export async function getMr(actor: Actor, id: string): Promise<MrDetailDto> {
   // QS follows the request from start to end: the MR's own trail, then its
   // enquiries and POs (raised, checked, approved, received) in one time line.
   let fullTrail: TrailRowDto[] = trail;
-  if (actor.role === 'QS' && (rfqs.length || pos.length)) {
+  if (actsAsQs(actor, mr) && (rfqs.length || pos.length)) {
     const [rfqTrails, poTrails] = await Promise.all([
       Promise.all(rfqs.map((r) => trailFor('RFQ', String(r._id), lookups))),
       Promise.all(pos.map((p) => trailFor('PO', String(p._id), lookups))),
@@ -877,7 +881,7 @@ async function writeLines(
   );
 
   if (adminEdit) {
-    await writeAudit(session, 'MR', mr._id, actor.role === 'QS' ? 'Edited by QS' : 'Edited by the material admin', actor.id, `${input.lines.length} item(s)`);
+    await writeAudit(session, 'MR', mr._id, actsAsQs(actor, mr) ? `Edited by ${qsLabelForTrack(mr.track)}` : 'Edited by the material admin', actor.id, `${input.lines.length} item(s)`);
     return [];
   }
 
@@ -903,7 +907,7 @@ async function writeLines(
       )}), need by ${mr.requiredDate}`,
       body: `${input.lines.length} item(s) raised by ${actor.name}`,
       link: `mr:${String(mr._id)}`,
-      to: [{ role: 'QS' }],
+      to: [{ role: qsRoleForTrack(mr.track) }],
       actorId: actor.id,
     });
   }
@@ -1132,6 +1136,7 @@ export async function approveNewItem(actor: Actor, lineId: string): Promise<void
   await inTransaction(async (session) => {
     const line = await MrLine.findById(lineId).session(session);
     if (!line) throw notFound();
+    assertQsOf(actor, await Mr.findById(line.mrId).select('track').session(session).lean());
     if (line.newStatus !== 'PENDING') {
       throw conflict('That line has already been cleared');
     }
@@ -1186,6 +1191,7 @@ export async function mapNewItem(
   await inTransaction(async (session) => {
     const line = await MrLine.findById(lineId).session(session);
     if (!line) throw notFound();
+    assertQsOf(actor, await Mr.findById(line.mrId).select('track').session(session).lean());
     if (line.newStatus !== 'PENDING') {
       throw conflict('That line has already been cleared');
     }
@@ -1216,6 +1222,7 @@ export async function rejectNewItem(actor: Actor, lineId: string): Promise<void>
   await inTransaction(async (session) => {
     const line = await MrLine.findById(lineId).session(session);
     if (!line) throw notFound();
+    assertQsOf(actor, await Mr.findById(line.mrId).select('track').session(session).lean());
 
     line.newStatus = 'REJECTED';
     line.lineStatus = 'REJECTED';
@@ -1427,7 +1434,7 @@ export async function pmApprove(
       body: note || `${kept} item(s) passed to QS by ${actor.name}`,
       link: `mr:${String(mr._id)}`,
       // QS picks it up next; the requester is told what the PM changed.
-      to: [{ role: 'QS' }, { userId: mr.createdBy }],
+      to: [{ role: qsRoleForTrack(mr.track) }, { userId: mr.createdBy }],
       actorId: actor.id,
     });
 
@@ -1634,7 +1641,7 @@ async function splitQueriedLines(
         pmAt: mr.pmAt,
         lastComment: comment,
         lastCommentBy: oid(actor.id),
-        lastCommentRole: 'QS',
+        lastCommentRole: qsLabelForTrack(mr.track),
         splitFrom: mr.no,
       },
     ],
@@ -1689,6 +1696,7 @@ export async function qsApprove(
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (mr.status !== 'QS_PENDING') {
       throw conflict('This MR is no longer waiting for QS');
     }
@@ -1795,7 +1803,7 @@ export async function qsApprove(
     mr.qsAt = new Date();
     mr.lastComment = input.comment;
     mr.lastCommentBy = oid(actor.id) as never;
-    mr.lastCommentRole = 'QS';
+    mr.lastCommentRole = qsLabelForTrack(mr.track);
     await mr.save({ session });
 
     const kept = input.lines.filter((r) => !r.rejected);
@@ -1821,7 +1829,7 @@ export async function qsApprove(
       );
     }
 
-    const note = changeNote(changed, rejected, 'QS', input.comment);
+    const note = changeNote(changed, rejected, qsLabelForTrack(mr.track), input.comment);
 
     const outbox = petty
       ? await emit(session, 'PETTY_CASH_REVIEW', {
@@ -1871,13 +1879,14 @@ export async function sendBackMr(
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
     mr.status = 'SENT_BACK';
     mr.lastComment = input.comment;
     mr.lastCommentBy = oid(actor.id) as never;
-    mr.lastCommentRole = 'QS';
+    mr.lastCommentRole = qsLabelForTrack(mr.track);
     await mr.save({ session });
 
     await writeAudit(session, 'MR', mr._id, AUDIT.MR_SENT_BACK, actor.id, input.comment);
@@ -1911,6 +1920,7 @@ export async function queryMrLines(
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -1931,7 +1941,7 @@ export async function queryMrLines(
     mr.status = 'SENT_BACK';
     mr.lastComment = comment;
     mr.lastCommentBy = oid(actor.id) as never;
-    mr.lastCommentRole = 'QS';
+    mr.lastCommentRole = qsLabelForTrack(mr.track);
     await mr.save({ session });
 
     await writeAudit(session, 'MR', mr._id, AUDIT.MR_QS_LINE_QUERY(said.length), actor.id, comment);
@@ -1963,6 +1973,7 @@ export async function dropMrLine(
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     const line = await MrLine.findOne({ _id: lineId, mrId: mr._id }).session(session);
     if (!line) throw notFound();
@@ -1995,13 +2006,14 @@ export async function rejectMr(
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (mr.status !== 'QS_PENDING') throw conflict(MSG.mrNotWithQs);
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
     mr.status = 'REJECTED';
     mr.lastComment = input.comment;
     mr.lastCommentBy = oid(actor.id) as never;
-    mr.lastCommentRole = 'QS';
+    mr.lastCommentRole = qsLabelForTrack(mr.track);
     await mr.save({ session });
 
     await writeAudit(session, 'MR', mr._id, AUDIT.MR_REJECTED, actor.id, input.comment);
@@ -2056,7 +2068,7 @@ export async function closeMrIfComplete(
     const outbox = await emit(session, 'MR_CLOSED', {
       title: `${mr.no} closed — all material received at site`,
       link: `mr:${String(mr._id)}`,
-      to: [{ userId: mr.createdBy }, { role: 'QS' }],
+      to: [{ userId: mr.createdBy }, { role: qsRoleForTrack(mr.track) }],
       actorId,
     });
 
@@ -2137,6 +2149,7 @@ export async function qsCloseAsPurchased(actor: Actor, id: string, input: MrComm
     const mr = await Mr.findById(id).session(session);
     if (!mr) throw notFound();
     assertTrack(actor, mr);
+    assertQsOf(actor, mr);
     if (!canQsClose(actor, mr)) throw conflict('Only an MR waiting for QS, or approved and still open, can be closed here');
     if (input.rv !== undefined && input.rv !== (mr.rv ?? 0)) throw stale();
 
@@ -2175,7 +2188,7 @@ export async function qsCloseAsPurchased(actor: Actor, id: string, input: MrComm
     mr.qsAt = mr.qsAt ?? new Date();
     mr.lastComment = `Already purchased - ${input.comment}`;
     mr.lastCommentBy = oid(actor.id) as never;
-    mr.lastCommentRole = 'QS';
+    mr.lastCommentRole = qsLabelForTrack(mr.track);
     await mr.save({ session });
 
     await writeAudit(session, 'MR', mr._id, AUDIT.MR_QS_CLOSED_PURCHASED, actor.id, `${input.comment}${openNote}`);

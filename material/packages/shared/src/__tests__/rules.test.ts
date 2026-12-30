@@ -99,7 +99,7 @@ describe('deep links (§4)', () => {
     expect(resolveDeepLink('po:abc')).toBe('/pos/abc');
     expect(resolveDeepLink('rfq:abc')).toBe('/rfqs/abc');
     expect(resolveDeepLink('vrfq:abc')).toBe('/vendor/rfqs/abc');
-    expect(resolveDeepLink('iss:abc')).toBe('/issues/abc');
+    expect(resolveDeepLink('iss:abc')).toBe('/mtn/abc');
     expect(resolveDeepLink('doc:abc')).toBe('/docs?open=abc');
   });
 

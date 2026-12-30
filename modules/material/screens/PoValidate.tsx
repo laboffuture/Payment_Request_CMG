@@ -26,7 +26,11 @@ export default function PoValidationPage() {
     <>
       <PageHeader
         title="PO validation"
-        subtitle="Approved by the Procurement Manager and now with you. Open one to compare what was approved on each MR line against what the PO actually orders, then validate it — or send it back saying what is missing."
+        subtitle={`${
+          me.role === 'VIEW'
+            ? "LAB OF FUTURE's POs, straight from procurement."
+            : 'Approved by the Procurement Manager and now with you.'
+        } Open one to compare what was approved on each MR line against what the PO actually orders, then validate it — or send it back saying what is missing.`}
       />
       {list.isLoading ? <div className="text-mut">Loading…</div> : <PoTable rows={rows} />}
     </>

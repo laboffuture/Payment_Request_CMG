@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from '@mm/lib/nav';
-import { PO_ST, chipFor, type PoDto } from '@cm/shared';
+import { type PoDto, poChipFor } from '@cm/shared';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Chip, Tag } from '@mm/components/ui';
 import { Modal } from '@mm/components/Modal';
@@ -63,7 +63,7 @@ export function PoTable({
     {
       key: 'status',
       header: 'Status',
-      render: (p) => <Chip spec={chipFor(PO_ST, p.status)} />,
+      render: (p) => <Chip spec={poChipFor(p.status, p.track)} />,
     },
     {
       key: 'payment',

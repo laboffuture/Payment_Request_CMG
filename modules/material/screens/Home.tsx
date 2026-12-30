@@ -196,6 +196,8 @@ function tilesFor(
   // Quantity Verifier: where the MRs are, and the item master.
   if (role === 'VIEW') {
     tiles.push(
+      { label: 'MRs waiting for you', value: counts.qsQueue ?? 0, href: '/qs' },
+      { label: 'POs to validate', value: counts.poValidations ?? 0, href: '/pos/validate' },
       { label: 'With PM', value: countMrs('PM_PENDING'), href: '/mrs' },
       { label: 'With QS', value: countMrs('QS_PENDING'), href: '/mrs' },
       { label: 'In progress', value: countMrs('APPROVED'), href: '/mrs' },

@@ -86,7 +86,7 @@ function MrDocument({ doc }: { doc: MrPrintDto }) {
         <div className="grid gap-1 text-right text-[13px]">
           <b>{company?.legalName || company?.name}</b>
           {mr.status !== 'DRAFT' ? (
-            <span>Status: {mrChipFor(mr.status, mr.projectCode).label}</span>
+            <span>Status: {mrChipFor(mr.status, mr.projectCode, mr.track).label}</span>
           ) : null}
         </div>
       </div>

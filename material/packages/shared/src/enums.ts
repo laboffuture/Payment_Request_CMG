@@ -387,7 +387,7 @@ export const skipsQs = (code: string | null | undefined): boolean =>
  * Companies with their own material flow. An MR on a project of such a company is stamped
  * with its track when submitted, and from then on only people who have that company ticked
  * under Companies on their login work on it - and see it - at every step: Project Manager,
- * QS, Procurement, QS again for the PO, then Management. Its POs skip the Procurement
+ * Quantity Verifier, Procurement, Quantity Verifier again for the PO, then Management. Its POs skip the Procurement
  * Manager. Everything else (track '') is the CMG flow, unchanged.
  */
 export const LOF_COMPANY = 'LAB OF FUTURE';
@@ -399,6 +399,17 @@ export type ProjectCompany = (typeof PROJECT_COMPANIES)[number];
 export const trackOfCompany = (company: string | null | undefined): MrTrack =>
   company === LOF_COMPANY ? 'LOF' : '';
 export const TRACK_LABEL: Record<MrTrack, string> = { '': 'TOP ROCK GLOBAL', LOF: LOF_COMPANY };
+
+/**
+ * Who does QS's work on a record of this track: QS on TOP ROCK GLOBAL's, the Quantity
+ * Verifier (VIEW) on LAB OF FUTURE's - checking the MR and splitting it, answering
+ * procurement's queries, and validating the PO.
+ */
+export const qsRoleForTrack = (track: string | null | undefined): 'QS' | 'VIEW' =>
+  track === 'LOF' ? 'VIEW' : 'QS';
+/** The name of that step's owner, for messages and labels. */
+export const qsLabelForTrack = (track: string | null | undefined): string =>
+  track === 'LOF' ? 'Quantity Verifier' : 'QS';
 
 /** The projects a first-approver role is kept to (Operations has more than one). */
 export const firstApproverProjectsOfRole = (role: string): FirstApproverProject[] =>

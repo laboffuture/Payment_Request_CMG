@@ -8,7 +8,7 @@ import { unreadCount } from './notification.service.js';
 import { projectScopeOf } from '../middleware/auth.js';
 import { firstApproverProjects } from '../lib/firstApprover.js';
 import { sitePoIdsOf } from '../lib/siteScope.js';
-import { LOF, canSeeTrack, trackFilter, worksLof } from '../lib/track.js';
+import { canSeeTrack, qsQueueFilter, trackFilter } from '../lib/track.js';
 
 /**
  * Sidebar badges.
@@ -36,17 +36,16 @@ export async function countsFor(actor: Actor): Promise<Counts> {
     });
   }
 
-  if (role === 'QS') {
-    // MRs to split, plus the lines procurement sent back with a query or a rejection.
-    const hidden = worksLof(actor) ? [] : await Mr.distinct('_id', { track: LOF });
+  if (role === 'QS' || role === 'VIEW') {
+    // MRs to split, plus the lines procurement sent back with a query or a rejection. QS
+    // works TOP ROCK GLOBAL's, the Quantity Verifier LAB OF FUTURE's.
+    const qf = qsQueueFilter(actor);
+    const theirs = await Mr.distinct('_id', qf);
     counts.qsQueue =
-      (await Mr.countDocuments({ status: 'QS_PENDING', ...tf })) +
-      (await MrLine.countDocuments({
-        procHold: { $in: ['QUERY', 'REJECT'] },
-        ...(hidden.length ? { mrId: { $nin: hidden } } : {}),
-      }));
-    // POs the Procurement Manager has passed on for QS to validate (LAB OF FUTURE's come straight).
-    counts.poValidations = await Po.countDocuments({ status: 'QS_VALIDATION', ...tf });
+      (await Mr.countDocuments({ status: 'QS_PENDING', ...qf })) +
+      (await MrLine.countDocuments({ procHold: { $in: ['QUERY', 'REJECT'] }, mrId: { $in: theirs } }));
+    // POs waiting for validation (LAB OF FUTURE's come straight from procurement).
+    counts.poValidations = await Po.countDocuments({ status: 'QS_VALIDATION', ...qf });
   }
 
   if (role === 'IT') {

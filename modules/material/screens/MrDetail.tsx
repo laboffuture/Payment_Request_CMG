@@ -85,7 +85,7 @@ export default function MrDetailPage() {
               className="h-9 w-auto object-contain"
             />
             <span className="font-mono">{data.no || 'Draft'}</span>
-            <Chip spec={mrChipFor(data.status, data.projectCode)} />
+            <Chip spec={mrChipFor(data.status, data.projectCode, data.track)} />
             <Tag label={REQUEST_TYPE_LABELS[data.requestType ?? 'MATERIAL'].toUpperCase()} tone="ac" />
             {data.track === 'LOF' ? <Tag label="LAB OF FUTURE" tone="pur" /> : null}
           </span>
@@ -179,7 +179,7 @@ export default function MrDetailPage() {
       {me.role !== 'VENDOR' ? (
         <Trail
           rows={data.trail}
-          title={me.role === 'QS' ? 'Trail — start to end (MR, enquiry, PO, receipts)' : 'Trail'}
+          title={me.role === 'QS' || me.role === 'VIEW' ? 'Trail — start to end (MR, enquiry, PO, receipts)' : 'Trail'}
         />
       ) : null}
     </>

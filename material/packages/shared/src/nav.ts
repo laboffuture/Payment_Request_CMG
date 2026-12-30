@@ -151,6 +151,9 @@ export const NAV: Record<Role, readonly NavItem[]> = {
   // Quantity Verifier: the item master to keep, and the MRs and reports to look at.
   VIEW: [
     { href: '/', label: 'Home' },
+    // QS's steps on LAB OF FUTURE's MRs and POs.
+    { href: '/qs', label: 'QV queue', count: 'qsQueue' },
+    { href: '/pos/validate', label: 'PO validation', count: 'poValidations' },
     { href: '/mrs', label: 'All MRs' },
     { href: '/admin/items', label: 'Item master' },
     { href: '/reports', label: 'Reports' },

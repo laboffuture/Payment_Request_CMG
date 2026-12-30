@@ -52,8 +52,8 @@ import { Mr, MrLine } from '../models/mr.js';
 import { Grn, GrnLine } from '../models/stock.js';
 import { Po, PoAlloc, PoLine, PoRevision, VendorDoc } from '../models/po.js';
 import { Rfq } from '../models/rfq.js';
-import { isBuyer, skipsQs, type MrTrack, type PoValidator } from '@cm/shared';
-import { LOF, assertTrack, trackFilter, trackOfMrLines } from '../lib/track.js';
+import { isBuyer, qsRoleForTrack, skipsQs, type MrTrack, type PoValidator } from '@cm/shared';
+import { LOF, actsAsQs, assertQsOf, assertTrack, qsQueueFilter, trackFilter, trackOfMrLines } from '../lib/track.js';
 import type { Actor } from '../middleware/auth.js';
 import { sitePoIdsOf } from '../lib/siteScope.js';
 import { toCompanyDto, listVendors } from './masters.service.js';
@@ -167,6 +167,8 @@ function listFilterFor(actor: Actor, query: PoListQuery): Record<string, unknown
     filter.status = { $in: ['APPROVED', 'PARTIAL', 'RECEIVED'] };
   } else if (query.status) {
     filter.status = query.status;
+    // Validation: QS validates TOP ROCK GLOBAL's POs, the Quantity Verifier LAB OF FUTURE's.
+    if (query.status === 'QS_VALIDATION') Object.assign(filter, qsQueueFilter(actor));
   }
 
   return filter;
@@ -497,7 +499,7 @@ export async function getPo(actor: Actor, id: string): Promise<PoDetailDto> {
     canApprove:
       actor.role === 'PROC_MGR' && po.status === 'PENDING_APPROVAL' && !isOwnPo,
     canValidate:
-      (actor.role === 'QS' && po.status === 'QS_VALIDATION') ||
+      (actsAsQs(actor, po) && po.status === 'QS_VALIDATION') ||
       (actor.role === 'IT' && po.status === 'IT_VALIDATION'),
     canMgmtApprove: actor.role === 'MGMT' && po.status === 'MGMT_APPROVAL',
     // a received PO too - a rate or terms correction; quantities stay at or above what was received
@@ -936,12 +938,12 @@ async function notifySubmitted(
   // LAB OF FUTURE: no Procurement Manager - QS validates first.
   if (po.track === LOF) {
     return emit(session, 'PO_QS_VALIDATION', {
-      title: `${displayPoNo(po as never)} ${revised ? 'revised — ' : ''}waiting for QS validation — ${lookups.vendorName(
+      title: `${displayPoNo(po as never)} ${revised ? 'revised — ' : ''}waiting for the Quantity Verifier's validation — ${lookups.vendorName(
         po.vendorId,
       )}, ${num(po.total)}`,
       body: `LAB OF FUTURE · Projects: ${projects}`,
       link: `po:${String(po._id)}`,
-      to: [{ role: 'QS' }],
+      to: [{ role: qsRoleForTrack(LOF) }],
       track: LOF,
       actorId: actor.id,
     });
@@ -1019,7 +1021,7 @@ export async function updatePo(
       input.submit ? AUDIT.PO_EDITED_SUBMITTED : AUDIT.PO_EDITED,
       actor.id,
       inApproval
-        ? `Changed while in approval - approval starts again from ${po.track === LOF ? 'QS' : 'the Procurement Manager'}`
+        ? `Changed while in approval - approval starts again from ${po.track === LOF ? 'the Quantity Verifier' : 'the Procurement Manager'}`
         : '',
     );
 
@@ -1238,14 +1240,16 @@ export async function validatePo(
   id: string,
   input: PoValidateInput,
 ): Promise<void> {
-  if (actor.role !== 'QS' && actor.role !== 'IT') throw forbidden(MSG.poOnlyQsValidates);
+  if (actor.role !== 'QS' && actor.role !== 'VIEW' && actor.role !== 'IT') throw forbidden(MSG.poOnlyQsValidates);
   const isIt = actor.role === 'IT';
-  const who = isIt ? 'IT Manager' : 'QS';
+  const who = isIt ? 'IT Manager' : actor.role === 'VIEW' ? 'Quantity Verifier' : 'QS';
 
   const outbox = await inTransaction(async (session) => {
     const po = await Po.findById(id).session(session);
     if (!po) throw notFound();
     assertTrack(actor, po);
+    // QS validates TOP ROCK GLOBAL's POs, the Quantity Verifier LAB OF FUTURE's.
+    if (!isIt) assertQsOf(actor, po);
     if (po.status !== (isIt ? 'IT_VALIDATION' : 'QS_VALIDATION')) throw conflict(MSG.poNotWithQs);
     if (input.rv !== undefined && input.rv !== (po.rv ?? 0)) throw stale();
 
