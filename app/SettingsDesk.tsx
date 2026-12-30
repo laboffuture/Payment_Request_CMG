@@ -6,6 +6,8 @@ import{useWorkforce,type Role}from"./workforce-store";
 import{RoleEditor}from"./WorkforceShared";
 import{JobBudgetEditor,refreshBudgets}from"./JobBudget";
 import{useRemembered}from"../lib/remembered";
+/* The Material projects screen itself, so the list is kept in one place with one set of rules. */
+import MaterialProjects from"../modules/material/screens/admin/Projects";
 
 /* Master data, for an Administrator.
 
@@ -27,7 +29,7 @@ const call=async(url:string,method:string,body?:unknown)=>{
   return d};
 
 export default function SettingsDesk({changed}:{changed?:()=>void}){
-  const[tab,setTab]=useRemembered<"lists"|"designations"|"fields"|"approvals">("pay.settings.tab","lists");
+  const[tab,setTab]=useRemembered<"lists"|"designations"|"fields"|"approvals"|"projects">("pay.settings.tab","lists");
   return <div className="page settings-page">
     <div className="intro"><div><small>ADMINISTRATION</small><h2>Settings</h2>
       <p>Maintain the choices behind the dropdowns, and add extra fields to a form,
@@ -37,8 +39,10 @@ export default function SettingsDesk({changed}:{changed?:()=>void}){
       <button className={tab==="designations"?"active":""} onClick={()=>setTab("designations")}>Designations</button>
       <button className={tab==="fields"?"active":""} onClick={()=>setTab("fields")}>Extra form fields</button>
       <button className={tab==="approvals"?"active":""} onClick={()=>setTab("approvals")}>Payment approvals</button>
+      <button className={tab==="projects"?"active":""} onClick={()=>setTab("projects")}>Projects</button>
     </div>
-    {tab==="lists"?<Lists changed={changed}/>:tab==="designations"?<Designations/>:tab==="fields"?<Fields changed={changed}/>:<Approvals/>}
+    {tab==="lists"?<Lists changed={changed}/>:tab==="designations"?<Designations/>:tab==="fields"?<Fields changed={changed}/>
+      :tab==="projects"?<div className="mm"><MaterialProjects/></div>:<Approvals/>}
   </div>}
 
 /* Designations are the roles under each department - the same list the employee
