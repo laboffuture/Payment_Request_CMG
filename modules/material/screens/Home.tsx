@@ -40,7 +40,7 @@ export default function HomePage() {
   const pos = useQuery({
     queryKey: ['pos', 'home'],
     queryFn: () => get<{ rows: PoDto[] }>('/pos'),
-    enabled: ['PROC', 'PROC_MGR', 'MGMT', 'QS', 'ADMIN', 'VIEW', 'OPS', 'IT'].includes(me.role),
+    enabled: ['PROC', 'PROC_MGR', 'MGMT', 'QS', 'ADMIN', 'OPS', 'IT'].includes(me.role),
   });
 
   const tiles = tilesFor(me.role, counts, mrs.data?.rows ?? [], pos.data?.rows ?? [], me.id);
@@ -193,20 +193,13 @@ function tilesFor(
     );
   }
 
+  // Quantity Verifier: where the MRs are, and the item master.
   if (role === 'VIEW') {
     tiles.push(
-      {
-        label: 'POs in approval',
-        value: pos.filter((p) =>
-          ['PENDING_APPROVAL', 'QS_VALIDATION', 'IT_VALIDATION', 'MGMT_APPROVAL'].includes(p.status),
-        ).length,
-        href: '/pos',
-      },
-      {
-        label: 'Open POs',
-        value: pos.filter((p) => ['APPROVED', 'PARTIAL'].includes(p.status)).length,
-        href: '/pos',
-      },
+      { label: 'With PM', value: countMrs('PM_PENDING'), href: '/mrs' },
+      { label: 'With QS', value: countMrs('QS_PENDING'), href: '/mrs' },
+      { label: 'In progress', value: countMrs('APPROVED'), href: '/mrs' },
+      { label: 'Closed', value: countMrs('CLOSED'), href: '/mrs' },
     );
   }
 

@@ -90,7 +90,8 @@ const csvUpload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
-const itemMaster = [requireAuth, authorize('ADMIN', 'QS')] as const;
+// VIEW is the Quantity Verifier, who keeps the item master too.
+const itemMaster = [requireAuth, authorize('ADMIN', 'QS', 'VIEW')] as const;
 
 // ---------------------------------------------------------------------------
 // Item master - the administrator's, and QS's too: QS approves the new items that

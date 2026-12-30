@@ -20,6 +20,7 @@ export const MATERIAL_ROLES={
   "Site Engineer":"SITE",
   "Project Manager":"PM",
   "QS":"QS",
+  "Quantity Verifier":"VIEW",
   "Procurement":"PROC",
   "Procurement Manager":"PROC_MGR",
   "Store":"STORE",
@@ -46,7 +47,7 @@ export const isMaterialRole=(r:string):r is MaterialRoleName=>r in MATERIAL_ROLE
 /* The Material roles switched on: offered under Users & access, and opening their Material
    menus. All of them, since 6 Oct 2026 (Procurement and Procurement Manager were first). A
    role left out of this list is offered to nobody and opens nothing. */
-export const ENABLED_MATERIAL_ROLES:MaterialRoleName[]=["Site Engineer","Project Manager","QS","Procurement",
+export const ENABLED_MATERIAL_ROLES:MaterialRoleName[]=["Site Engineer","Project Manager","QS","Quantity Verifier","Procurement",
   "Procurement Manager","Store","Operations","Management (Material)","IT Manager","Material Admin","Vendor"];
 export const isEnabledMaterialRole=(r:string)=>(ENABLED_MATERIAL_ROLES as string[]).includes(r);
 /* A role that cannot be given to a login yet: a Material role not switched on. */

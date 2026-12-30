@@ -283,7 +283,7 @@ const reportParams = z.object({ tab: z.enum(REPORT_TAB_VALUES as [string, ...str
 storeRouter.get(
   '/reports/tabs',
   requireAuth,
-  authorize('SITE', 'PM', 'QS', 'PROC', 'STORE', 'MGMT', 'ADMIN'),
+  authorize('SITE', 'PM', 'QS', 'PROC', 'STORE', 'MGMT', 'VIEW', 'ADMIN'),
   wrap(async (_req, res) => {
     const { REPORT_TABS } = await import('@cm/shared');
     res.json(REPORT_TABS);
@@ -293,7 +293,7 @@ storeRouter.get(
 storeRouter.get(
   '/reports/:tab',
   requireAuth,
-  authorize('SITE', 'PM', 'QS', 'PROC', 'STORE', 'MGMT', 'ADMIN'),
+  authorize('SITE', 'PM', 'QS', 'PROC', 'STORE', 'MGMT', 'VIEW', 'ADMIN'),
   wrap(async (req, res) => {
     const raw = String(req.params.tab ?? '').replace(/\.csv$/, '');
     if (!isReportTab(raw)) throw badRequest('Unknown report');

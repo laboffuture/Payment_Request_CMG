@@ -148,11 +148,12 @@ export const NAV: Record<Role, readonly NavItem[]> = {
     { href: '/purchase-history', label: 'Purchase History' },
     { href: '/notifications', label: 'Notifications', count: 'notifications' },
   ],
-  // Operations and IT Manager, until their own flow is defined: look, never act.
+  // Quantity Verifier: the item master to keep, and the MRs and reports to look at.
   VIEW: [
     { href: '/', label: 'Home' },
     { href: '/mrs', label: 'All MRs' },
-    { href: '/pos', label: 'Purchase orders' },
+    { href: '/admin/items', label: 'Item master' },
+    { href: '/reports', label: 'Reports' },
   ],
   // Operations: the first approval of corporate purchase MRs, and that project's MRs and POs.
   OPS: [

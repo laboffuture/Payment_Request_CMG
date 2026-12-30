@@ -100,7 +100,7 @@ export const ROLES = [
   'STORE',
   'ADMIN',
   'VENDOR',
-  /** view only: dashboard, MRs and POs to look at (no role uses it at present) */
+  /** Quantity Verifier: keeps the item master; looks at the dashboard, all MRs and reports */
   'VIEW',
   /** Operations: approves the corporate purchase project's MRs in place of the PM */
   'OPS',
@@ -120,7 +120,7 @@ export const ROLE_NAMES: Record<Role, string> = {
   STORE: 'Store',
   ADMIN: 'Admin',
   VENDOR: 'Vendor',
-  VIEW: 'View only',
+  VIEW: 'Quantity Verifier',
   OPS: 'Operations',
   IT: 'IT Manager',
 };

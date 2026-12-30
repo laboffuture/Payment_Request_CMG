@@ -47,6 +47,7 @@ const ROLE_CODES: Record<string, Role> = {
   'Site Engineer': 'SITE',
   'Project Manager': 'PM',
   QS: 'QS',
+  'Quantity Verifier': 'VIEW',
   Procurement: 'PROC',
   'Procurement Manager': 'PROC_MGR',
   Store: 'STORE',
