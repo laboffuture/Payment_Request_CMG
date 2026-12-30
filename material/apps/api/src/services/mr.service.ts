@@ -255,6 +255,10 @@ function listFilterFor(
   // A project-scoped site engineer or project manager never sees another project's request.
   const scope = projectScopeOf(actor);
   if (scope) filter.projectId = { $in: scope.map(oid) };
+  // The Quantity Verifier: LAB OF FUTURE's projects only.
+  if (actor.mrProjectIds) {
+    filter.$and = [...((filter.$and as unknown[]) ?? []), { projectId: { $in: actor.mrProjectIds.map(oid) } }];
+  }
 
   // The corporate purchase and IT assets projects' MRs wait for Operations and the IT
   // Manager, not in a PM's approvals.
@@ -270,6 +274,7 @@ function assertCanRead(actor: Actor, mr: Record<string, any>): void {
   assertTrack(actor, mr);
   if (mr.status === 'DRAFT' && String(mr.createdBy) !== actor.id) throw forbidden();
   if (!canSeeProject(actor, String(mr.projectId))) throw forbidden();
+  if (actor.mrProjectIds && !actor.mrProjectIds.includes(String(mr.projectId))) throw forbidden();
 }
 
 /**

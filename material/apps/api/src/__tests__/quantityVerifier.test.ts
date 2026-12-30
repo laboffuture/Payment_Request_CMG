@@ -1,9 +1,9 @@
 import type { Express } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NAV, ROLE_NAMES } from '@cm/shared';
+import { LOF_COMPANY, NAV, ROLE_NAMES } from '@cm/shared';
 import { buildApp, resetDb, signIn, startDb, stopDb } from './harness.js';
 import { seed } from '../seed/seed.js';
-import { User } from '../models/index.js';
+import { Project, User } from '../models/index.js';
 import { hashPassword } from '../lib/password.js';
 import { materialRolesOf } from '../lib/paymentSso.js';
 
@@ -41,9 +41,32 @@ describe('Quantity Verifier', () => {
     expect(NAV.VIEW.map((n) => n.href)).toEqual(['/', '/qs', '/pos/validate', '/mrs', '/admin/items', '/reports']);
   });
 
-  it('sees every MR and the reports', async () => {
-    expect((await qv.get('/api/mrs')).status).toBe(200);
+  it("sees only the MRs of LAB OF FUTURE's projects, and the reports", async () => {
+    const site = await signIn(app, 'site1', 'demo123');
+    const reference = await site.get('/api/reference');
+    const project = reference.body.projects.find((p: { code: string }) => p.code === 'PRJ-0114');
+    const items = await site.get('/api/items?limit=200');
+    const item = items.body.find((i: { code: string }) => i.code === 'ITM-00231');
+    const created = await site.post('/api/mrs').send({
+      projectId: project.id,
+      requiredDate: '2030-06-30',
+      deliverTo: 'STORE',
+      submit: true,
+      lines: [{ itemId: item.id, qty: 5, description: 'Board', measurement: '12 mm', unit: 'Nos', boqRef: 'L1' }],
+    });
+    expect(created.status).toBe(201);
+    const ids = async () => ((await qv.get('/api/mrs')).body.rows as { id: string }[]).map((r) => r.id);
+
+    // No LAB OF FUTURE project yet: no MRs at all.
+    expect(await ids()).toEqual([]);
+    expect((await qv.get(`/api/mrs/${created.body.id}`)).status).toBe(403);
+
+    // Once the project is LAB OF FUTURE's, its MRs are the Quantity Verifier's to see.
+    await Project.updateOne({ _id: project.id }, { $set: { company: LOF_COMPANY } });
+    expect(await ids()).toContain(created.body.id);
+    expect((await qv.get(`/api/mrs/${created.body.id}`)).status).toBe(200);
     expect((await qv.get('/api/reports/tabs')).status).toBe(200);
+    await Project.updateOne({ _id: project.id }, { $set: { company: '' } });
   });
 
   it('keeps the item master: lists, adds and edits items', async () => {

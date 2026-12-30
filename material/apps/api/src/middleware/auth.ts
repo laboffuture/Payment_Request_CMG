@@ -1,9 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Role } from '@cm/shared';
-import { MSG, isFirstApproverRole, isProjectScopedRole } from '@cm/shared';
+import { LOF_COMPANY, MSG, isFirstApproverRole, isProjectScopedRole } from '@cm/shared';
 import { forbidden, unauthenticated } from '../lib/errors.js';
 import { ACCESS_COOKIE, verifyAccessToken } from '../lib/tokens.js';
-import { User } from '../models/masters.js';
+import { Project, User } from '../models/masters.js';
 import { toolsProjectId } from '../lib/toolsProject.js';
 import { firstApproverProjects, projectIdsOfRole } from '../lib/firstApprover.js';
 
@@ -24,6 +24,8 @@ export interface Actor {
   qsHead?: boolean;
   /** LAB OF FUTURE is ticked under Companies on the login: works that company's material flow. */
   lof?: boolean;
+  /** The Quantity Verifier's MRs: only those of LAB OF FUTURE's projects. */
+  mrProjectIds?: string[];
 }
 
 declare global {
@@ -92,6 +94,10 @@ export async function requireAuth(
       email: user.email ?? '',
       qsHead: role === 'QS' && paymentRoles.includes('Department Head'),
       lof: isLofCompanyMember(user.companies),
+      // The Quantity Verifier sees the MRs of LAB OF FUTURE's projects only.
+      ...(role === 'VIEW'
+        ? { mrProjectIds: (await Project.distinct('_id', { company: LOF_COMPANY })).map(String) }
+        : {}),
     };
     next();
   } catch (err) {
