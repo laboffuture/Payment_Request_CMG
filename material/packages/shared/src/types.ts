@@ -241,6 +241,10 @@ export interface MrDto extends Doc {
   overdue: boolean;
   /** item names, codes and descriptions of the lines — only on the list, for searching */
   materialText?: string;
+  /** when it reached whoever has it now (its latest handover) — only on the list */
+  stageSince?: string | null;
+  /** procurement has a query or rejection open with QS on a material — only on the list */
+  procQuery?: boolean;
 }
 
 export interface TrailRowDto {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from '@mm/lib/nav';
-import { REQUEST_TYPE_LABELS, mrChipFor, type MrDto } from '@cm/shared';
+import { REQUEST_TYPE_LABELS, daysText, mrChipFor, mrDue, type MrDto } from '@cm/shared';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Chip, Tag } from '@mm/components/ui';
 import { fmtDate } from '@mm/lib/format';
@@ -83,6 +83,23 @@ export function MrTable({ rows }: { rows: MrDto[] }) {
       key: 'status',
       header: 'Status',
       render: (m) => <Chip spec={mrChipFor(m.status, m.projectCode)} />,
+    },
+    {
+      key: 'due',
+      header: 'Due',
+      // How many days it has been with whoever has it now; a finished MR shows how long it took.
+      render: (m) => {
+        const due = mrDue(m);
+        const late = due.open && due.days >= 7 ? 'red' : due.open && due.days >= 3 ? 'amb' : '';
+        return (
+          <span style={{ whiteSpace: 'nowrap' }} title={due.open ? `${due.label} for ${daysText(due.days)}` : undefined}>
+            <span className="block text-mut text-[11px]">{due.label}</span>
+            <b style={late ? { color: `var(--${late})` } : undefined}>
+              {!due.open && due.days === 0 ? 'the same day' : daysText(due.days)}
+            </b>
+          </span>
+        );
+      },
     },
     {
       key: 'pdf',

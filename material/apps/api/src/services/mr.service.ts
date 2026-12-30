@@ -2,6 +2,7 @@ import { Types, type ClientSession } from 'mongoose';
 import { lineCalc, mrNoFor, num, shouldCloseMr, stock } from '@cm/calc';
 import {
   MAX_BOQ_FILES,
+  MR_HANDOVER_ACTION,
   earliestRequiredDateFor,
   isBuyer,
   isPettyCash,
@@ -44,7 +45,7 @@ import { firstApproverOf, firstApproverProjects, type FirstApprovers } from '../
 import { canPostPettyGrn } from './petty.service.js';
 import { Mr, MrLine } from '../models/mr.js';
 import { Issue, IssueLine, StockLedger } from '../models/stock.js';
-import { EmailOutbox, Notification } from '../models/system.js';
+import { AuditLog, EmailOutbox, Notification } from '../models/system.js';
 import { Po, PoAlloc } from '../models/po.js';
 import { Rfq, RfqLine } from '../models/rfq.js';
 import { canSeeProject, projectScopeOf, type Actor } from '../middleware/auth.js';
@@ -397,9 +398,20 @@ export async function listMrs(
   ]);
 
   const ids = rows.map((m) => m._id);
-  const lines = await MrLine.find({ mrId: { $in: ids } })
-    .select('mrId newStatus itemId newItemName description')
-    .lean();
+  const [lines, handovers] = await Promise.all([
+    MrLine.find({ mrId: { $in: ids } })
+      .select('mrId newStatus itemId newItemName description procHold')
+      .lean(),
+    // When each MR reached whoever has it now, for the Due column.
+    AuditLog.aggregate<{ _id: Types.ObjectId; at: Date }>([
+      { $match: { docType: 'MR', docId: { $in: ids }, action: { $regex: MR_HANDOVER_ACTION } } },
+      { $group: { _id: '$docId', at: { $max: '$at' } } },
+    ]),
+  ]);
+  const stageSince = new Map(handovers.map((h) => [String(h._id), h.at.toISOString()]));
+  const procQuery = new Set(
+    lines.filter((l) => l.procHold && l.procHold !== 'NONE').map((l) => String(l.mrId)),
+  );
 
   const counts = new Map<string, { lines: number; newItems: number }>();
   // What each MR asks for, so the list can be searched by material.
@@ -420,6 +432,8 @@ export async function listMrs(
     rows: rows.map((m) => ({
       ...toMrDto(m, lookups, counts.get(String(m._id)) ?? { lines: 0, newItems: 0 }),
       materialText: (materials.get(String(m._id)) ?? []).filter(Boolean).join(' '),
+      stageSince: stageSince.get(String(m._id)) ?? null,
+      procQuery: procQuery.has(String(m._id)),
     })),
     total,
   };
