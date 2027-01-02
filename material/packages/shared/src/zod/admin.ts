@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { login, money, objectId, optionalEmail, password, unitName } from './common.js';
-import { PROJECT_COMPANIES, ROLES, TAX_MODES } from '../enums.js';
+import { ROLES, TAX_MODES, projectCompanyValue } from '../enums.js';
 import { MSG } from '../messages.js';
 
 // ---------------------------------------------------------------------------
@@ -70,8 +70,8 @@ export type UpsertVendorInput = z.infer<typeof upsertVendorInput>;
 export const createProjectInput = z.object({
   code: z.string().trim().min(1, MSG.projectFieldsRequired).max(40),
   name: z.string().trim().min(1, MSG.projectFieldsRequired).max(160),
-  /** '' = TOP ROCK GLOBAL; LAB OF FUTURE gives the project's MRs that company's flow */
-  company: z.enum(PROJECT_COMPANIES).optional(),
+  /** a Payment app company's name; '' = TOP ROCK GLOBAL. LAB OF FUTURE gives the project's MRs that company's flow */
+  company: z.string().max(120).transform(projectCompanyValue).optional(),
   /** the site's address; left out = kept as it is */
   address: z.string().trim().max(600).optional(),
 });

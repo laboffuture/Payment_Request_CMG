@@ -393,9 +393,18 @@ export const skipsQs = (code: string | null | undefined): boolean =>
 export const LOF_COMPANY = 'LAB OF FUTURE';
 export const MR_TRACKS = ['', 'LOF'] as const;
 export type MrTrack = (typeof MR_TRACKS)[number];
-/** The company a project belongs to, as offered on the Projects screen. */
-export const PROJECT_COMPANIES = ['', LOF_COMPANY] as const;
-export type ProjectCompany = (typeof PROJECT_COMPANIES)[number];
+/**
+ * The company a project belongs to: any company of the Payment app, by name. TOP ROCK GLOBAL
+ * is kept as '' (as every project was before other companies could be chosen). Only
+ * LAB OF FUTURE changes the flow; every other company follows the usual one.
+ */
+export const DEFAULT_PROJECT_COMPANY = 'TOP ROCK GLOBAL';
+export const projectCompanyValue = (company: string | null | undefined): string => {
+  const name = (company ?? '').trim().replace(/\s+/g, ' ');
+  return name.toUpperCase() === DEFAULT_PROJECT_COMPANY ? '' : name;
+};
+export const projectCompanyLabel = (company: string | null | undefined): string =>
+  projectCompanyValue(company) || DEFAULT_PROJECT_COMPANY;
 export const trackOfCompany = (company: string | null | undefined): MrTrack =>
   company === LOF_COMPANY ? 'LOF' : '';
 export const TRACK_LABEL: Record<MrTrack, string> = { '': 'TOP ROCK GLOBAL', LOF: LOF_COMPANY };

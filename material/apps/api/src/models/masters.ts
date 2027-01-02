@@ -163,7 +163,7 @@ export interface IProject extends Timestamped {
   localEdit: boolean;
   /** a Payment app project deleted here: hidden, and the sync does not bring it back */
   removed: boolean;
-  /** '' = TOP ROCK GLOBAL; 'LAB OF FUTURE' = MRs on it follow that company's own flow */
+  /** a Payment app company's name; '' = TOP ROCK GLOBAL. 'LAB OF FUTURE' = MRs on it follow that company's own flow */
   company: string;
   /** the site's address: a PO delivered to this site starts with it as its delivery address */
   address: string;

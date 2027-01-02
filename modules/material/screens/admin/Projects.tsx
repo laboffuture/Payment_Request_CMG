@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LOF_COMPANY, type ProjectDto } from '@cm/shared';
+import { DEFAULT_PROJECT_COMPANY, LOF_COMPANY, projectCompanyLabel, type ProjectDto } from '@cm/shared';
 import { del, get, post, put } from '@mm/lib/api';
 import { DataTable, type Column } from '@mm/components/DataTable';
 import { Btn, Card, PageHeader } from '@mm/components/ui';
@@ -59,7 +59,7 @@ export default function ProjectsPage() {
     {
       key: 'company',
       header: 'Company',
-      render: (p) => (p.company === LOF_COMPANY ? <b>{LOF_COMPANY}</b> : 'TOP ROCK GLOBAL'),
+      render: (p) => (p.company === LOF_COMPANY ? <b>{LOF_COMPANY}</b> : projectCompanyLabel(p.company)),
     },
     {
       key: 'address',
@@ -146,6 +146,22 @@ export default function ProjectsPage() {
 
 const PROJECT_KEYS = [['admin', 'projects'], ['reference']];
 
+/** The Payment app's active companies, by name - the same list as its company filter. */
+function usePaymentCompanies() {
+  return useQuery({
+    queryKey: ['payment-companies'],
+    queryFn: async () => {
+      const res = await fetch('/api/audit/companies', { credentials: 'same-origin' });
+      if (!res.ok) return [] as string[];
+      const body = (await res.json()) as { companies?: { name?: string; active?: boolean }[] };
+      return (body.companies ?? [])
+        .filter((c) => c.active !== false && c.name?.trim())
+        .map((c) => c.name!.trim());
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** Change a project's code, name, company or site address. */
 function EditProject({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   const [code, setCode] = useState(project.code);
@@ -161,6 +177,12 @@ function EditProject({ project, onClose }: { project: ProjectDto; onClose: () =>
     },
   );
   const fromPayment = project.source === 'PAYMENT_APP';
+  const companies = usePaymentCompanies();
+  // TOP ROCK GLOBAL first (kept as ''), then every other company; the project's own stays
+  // offered even if that company was since made inactive.
+  const others = [...(companies.data ?? []), project.company ?? '']
+    .filter((c) => c && c.toUpperCase() !== DEFAULT_PROJECT_COMPANY)
+    .filter((c, i, all) => all.findIndex((x) => x.toUpperCase() === c.toUpperCase()) === i);
 
   return (
     <Modal
@@ -190,12 +212,16 @@ function EditProject({ project, onClose }: { project: ProjectDto; onClose: () =>
       <label className="field">
         Company
         <select value={company} onChange={(e) => setCompany(e.target.value)}>
-          <option value="">TOP ROCK GLOBAL</option>
-          <option value={LOF_COMPANY}>{LOF_COMPANY}</option>
+          <option value="">{DEFAULT_PROJECT_COMPANY}</option>
+          {others.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
         </select>
         <span className="text-mut text-xs">
           {company === LOF_COMPANY
-            ? 'Requests submitted on this project from now on follow the LAB OF FUTURE flow: Site Engineer → Project Manager → QS → Procurement → QS → Management, each step by people with LAB OF FUTURE under Companies on their login. Requests already submitted keep their flow.'
+            ? 'Requests submitted on this project from now on follow the LAB OF FUTURE flow: Site Engineer → Project Manager → Quantity Verifier → Procurement → Quantity Verifier → Management, each step by people with LAB OF FUTURE under Companies on their login. Requests already submitted keep their flow.'
             : 'The usual flow. Requests already submitted keep their flow.'}
         </span>
       </label>
