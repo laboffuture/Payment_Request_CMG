@@ -8,6 +8,7 @@ import {
   earliestRequiredDateFor,
   isBuyer,
   isPettyCash,
+  takesTypedWork,
   asksDeliverTo,
   type DeliverTo,
   skipsQs,
@@ -793,11 +794,11 @@ async function writeLines(
     // Site engineers pick from the item master only: free-typed "new items" were creating
     // duplicates of what is already there. A new-item line already on this MR (from before
     // the rule) can stay while the MR is edited; a fresh one is refused.
-    // Sub-contract work is typed in line by line (heading, description, quantity, rate, per):
+    // Sub-contract, services, software and certification work is typed in line by line (heading, description, quantity, rate, per):
     // it is not in the item master, so each line arrives as a new item for QS to clear.
     // The administrator correcting someone else's MR is not held to it.
     const masterOnly = actor.role === 'SITE' || actor.role === 'PM' || (actor.role === 'ADMIN' && !adminEdit) || !!ties;
-    if (isNewItem && masterOnly && input.requestType !== 'SUB_CONTRACTOR') {
+    if (isNewItem && masterOnly && !takesTypedWork(input.requestType)) {
       const already = line.id
         ? await MrLine.exists({ _id: line.id, mrId: mr._id, itemId: null }).session(session)
         : null;

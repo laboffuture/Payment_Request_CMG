@@ -316,19 +316,45 @@ export const DEFAULT_PO_GST_PCT = 18;
 export const PO_CHARGE_GST_PCT = 18;
 
 /**
- * What a request is for. Material, tools & assets and sub-contractor requests all follow
- * the same process (PM, QS, procurement, PO, receipt); the type only says what is being
- * asked for. Petty cash differs - see below. Requests from before the type existed are
- * material requests.
+ * What a request is for. Material, tools & assets, sub-contractor, services, software and
+ * certification requests all follow the same process (PM, QS, procurement, PO, receipt);
+ * the type only says what is being asked for. Petty cash differs - see below. Requests
+ * from before the type existed are material requests.
  */
-export const REQUEST_TYPES = ['MATERIAL', 'TOOLS', 'SUB_CONTRACTOR', 'PETTY_CASH'] as const;
+export const REQUEST_TYPES = [
+  'MATERIAL',
+  'TOOLS',
+  'SUB_CONTRACTOR',
+  'PETTY_CASH',
+  'SERVICES',
+  'SOFTWARE',
+  'CERTIFICATION',
+] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
 export const REQUEST_TYPE_LABELS: Record<RequestType, string> = {
   MATERIAL: 'Material request',
   TOOLS: 'Tools & Assets',
   SUB_CONTRACTOR: 'Sub-Contractor',
   PETTY_CASH: 'Project Petty Cash',
+  SERVICES: 'Services',
+  SOFTWARE: 'Software',
+  CERTIFICATION: 'Certification',
 };
+
+/**
+ * Requests whose lines may be typed in (heading, description, quantity, rate, per) as well
+ * as picked from the item master - the work is usually not in it. Each typed line reaches
+ * QS as a new item, kept under this category. None of them comes from the store.
+ * Only sub-contractor requests are numbered SUB-; the rest are MR-.
+ */
+export const TYPED_WORK_CATEGORY: Partial<Record<RequestType, string>> = {
+  SUB_CONTRACTOR: 'Sub-Contract',
+  SERVICES: 'Services',
+  SOFTWARE: 'Software',
+  CERTIFICATION: 'Certification',
+};
+export const takesTypedWork = (type: string | null | undefined): boolean =>
+  !!type && type in TYPED_WORK_CATEGORY;
 
 /**
  * Project petty cash: site engineer -> PM -> QS -> procurement reviews and approves

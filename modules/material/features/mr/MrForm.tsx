@@ -13,6 +13,8 @@ import {
   REQUEST_TYPE_LABELS,
   DELIVER_TO_LABELS,
   asksDeliverTo,
+  TYPED_WORK_CATEGORY,
+  takesTypedWork,
   isToolsProjectCode,
   type BoqFileDto,
   type ItemDto,
@@ -81,9 +83,10 @@ const blankLine = (over: Partial<FormLine>): FormLine => ({
   ...over,
 });
 
-/* A line of sub-contract work, typed in rather than picked from the item master: heading,
-   description, quantity, rate and per. It reaches QS as a new item to clear. */
-const SUB_CONTRACT_CATEGORY = 'Sub-Contract';
+/* A line of work (sub-contract, services, software, certification), typed in rather than
+   picked from the item master: heading, description, quantity, rate and per. It reaches QS
+   as a new item to clear, under the request type's category. */
+const workCategory = (type: RequestType | '') => TYPED_WORK_CATEGORY[type || 'MATERIAL'] ?? 'Sub-Contract';
 
 /** What the main store can send, by item id - read once for the form. */
 function useStoreAvailable(enabled: boolean): Map<string, StoreAvailableDto> {
@@ -95,7 +98,8 @@ function useStoreAvailable(enabled: boolean): Map<string, StoreAvailableDto> {
   });
   return new Map((q.data ?? []).map((r) => [r.itemId, r]));
 }
-const blankWork = (): FormLine => blankLine({ newCategory: SUB_CONTRACT_CATEGORY, newUnit: 'Nos' as Unit, unit: 'Nos' });
+const blankWork = (type: RequestType | ''): FormLine =>
+  blankLine({ newCategory: workCategory(type), newUnit: 'Nos' as Unit, unit: 'Nos' });
 
 export function MrForm({ existing }: { existing?: MrDetailDto }) {
   const router = useRouter();
@@ -141,15 +145,16 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
     })) ?? [],
   );
   const [pickerOpen, setPickerOpen] = useState(false);
-  // Sub-contract work is typed in, line by line; every other request picks from the item master.
-  const subContract = requestType === 'SUB_CONTRACTOR';
-  // Petty cash is bought at site and sub-contract work is not stock: neither comes from the store.
-  const storeMatters = requestType !== 'SUB_CONTRACTOR' && requestType !== 'PETTY_CASH';
+  // Sub-contract, services, software and certification work is typed in, line by line;
+  // every other request picks from the item master.
+  const subContract = takesTypedWork(requestType);
+  // Petty cash is bought at site and typed-in work is not stock: neither comes from the store.
+  const storeMatters = !subContract && requestType !== 'PETTY_CASH';
   const inStore = useStoreAvailable(storeMatters);
   // Every request picks from the item master; a sub-contractor request may also type in a line
   // of work that is not in it.
   const addItem = () => setPickerOpen(true);
-  const addWork = () => setLines((rows) => [...rows, blankWork()]);
+  const addWork = () => setLines((rows) => [...rows, blankWork(requestType)]);
   // Which line the picker is replacing (QS queried it), or null to add a new line.
   const [replaceAt, setReplaceAt] = useState<number | null>(null);
   // The bill of quantities is optional — the MR is raised with or without it.
@@ -320,6 +325,12 @@ export function MrForm({ existing }: { existing?: MrDetailDto }) {
   const asksWhere = (me.role === 'SITE' || (me.role === 'ADMIN' && !adminEdit)) && !!requestType && asksDeliverTo(requestType);
   const chooseType = (type: RequestType | '') => {
     setRequestType(type);
+    // Typed-in work lines move to the new type's category (Sub-Contract, Services...).
+    if (takesTypedWork(type)) {
+      setLines((rows) =>
+        rows.map((l) => (!l.itemId && !l.id && l.newCategory === workCategory(requestType) ? { ...l, newCategory: workCategory(type) } : l)),
+      );
+    }
     if (type === 'TOOLS') setProjectId(toolsProject?.id ?? '');
     else if (toolsProject && projectId === toolsProject.id) setProjectId('');
   };
@@ -1066,7 +1077,7 @@ function WorkCard({
   return (
     <div className="bg-white border border-line rounded-card p-[14px] flex flex-col gap-[10px]">
       <div className="flex justify-between items-center gap-3">
-        <Tag label="SUB-CONTRACT WORK" tone="ac" />
+        <Tag label={line.newCategory && line.newCategory !== 'Sub-Contract' ? `${line.newCategory.toUpperCase()} WORK` : 'SUB-CONTRACT WORK'} tone="ac" />
         <Btn small variant="danger" onClick={onRemove}>
           Remove
         </Btn>
