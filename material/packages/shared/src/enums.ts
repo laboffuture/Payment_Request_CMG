@@ -31,6 +31,8 @@ export const UNITS = [
   'Rft',
   'Case',
   'Ml',
+  // For a line no unit fits (a service, a fee, a certificate).
+  'NA',
 ] as const;
 export type BuiltInUnit = (typeof UNITS)[number];
 /**
@@ -70,6 +72,7 @@ export const UNIT_NAMES: Record<BuiltInUnit, string> = {
   Rft: 'Rft — running foot',
   Case: 'Case',
   Ml: 'Ml — millilitre',
+  NA: 'NA — not applicable',
 };
 
 /** The dropdown label for a unit: the long name of a built-in one, else the name itself. */
